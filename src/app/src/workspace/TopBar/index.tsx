@@ -4,6 +4,7 @@ import StatusIcons from 'app/features/StatusIcons';
 import { RemoteMenuFlyout } from 'app/features/RemoteMode/components/RemoteMenuFlyout.tsx';
 import CenterArea from './CenterArea';
 import { QuickSettings } from './QuickSettings';
+import { SmartChip } from 'app/features/Smart/EntryPoints';
 import { IconUpdater } from 'app/features/IconUpdater';
 import { useEffect } from 'react';
 import store from 'app/store';
@@ -29,6 +30,8 @@ export const TopBar = ({ isRemoteWindow }: Props) => {
             <IconUpdater />
 
             <Connection />
+
+            <SmartChip />
 
             <CenterArea />
 

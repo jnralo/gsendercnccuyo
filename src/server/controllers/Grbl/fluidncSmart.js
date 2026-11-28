@@ -1,0 +1,520 @@
+/*
+ * Funciones "Smart" para placas FluidNC (CNCuyo Control): Wi-Fi de la placa,
+ * archivos de la tarjeta SD y copia de archivos por cable (XModem) o por Wi-Fi.
+ *
+ * Los comandos se mandan de a uno y se junta la respuesta de la placa hasta el
+ * "ok" o el "error:". Mientras tanto se pausan las consultas automaticas de estado
+ * para que sus respuestas no se mezclen.
+ */
+import { xmodemSend } from '../../lib/xmodem';
+import { httpUploadSD } from '../../lib/fluidncNet';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const ERRORS = {
+    3: 'La placa no reconoce el comando (actualizá FluidNC).',
+    8: 'La máquina tiene que estar quieta, sin trabajo en curso.',
+    60: 'No se encontró la tarjeta SD. Revisá que esté bien colocada.',
+    61: 'No se pudo leer el archivo de la tarjeta.',
+    62: 'No se pudo abrir la carpeta de la tarjeta.',
+    63: 'No existe esa carpeta en la tarjeta.',
+    64: 'El archivo está vacío.',
+    65: 'No se encontró el archivo en la tarjeta.',
+    66: 'No se pudo abrir el archivo de la tarjeta.',
+    67: 'La tarjeta SD está ocupada. Probá de nuevo en un momento.',
+    68: 'No se pudo borrar la carpeta.',
+    69: 'No se pudo borrar el archivo.',
+    81: 'Valor no válido.',
+    82: 'No se pudo crear el archivo en la tarjeta.',
+    160: 'Falló la copia del archivo.',
+};
+
+/** Texto en castellano para una respuesta "error:N" de FluidNC. */
+export const errorText = (line = '') => {
+    const match = String(line).match(/error:\s*(\d+)/i);
+    if (!match) {
+        return String(line);
+    }
+    return ERRORS[Number(match[1])] || `La placa respondió ${line.trim()}.`;
+};
+
+/**
+ * Deshace el formato de linea de FluidNC: las lineas que empiezan con "[" llevan
+ * un "]" agregado al final, y algunas versiones envuelven el JSON en "[JSON:...]".
+ */
+const unwrapLine = (line) => {
+    const text = String(line).replace(/\r$/, '');
+    const tagged = text.match(/^\[(?:MSG:)?JSON:(.*)\]$/);
+    if (tagged) {
+        return tagged[1];
+    }
+    if (text.startsWith('[') && text.endsWith(']')) {
+        return text.slice(0, -1);
+    }
+    return text;
+};
+
+/** Redes de la respuesta de $WiFi/ListAPs, de mejor a peor señal. */
+export const parseApList = (lines = []) => {
+    const text = lines
+        .filter((line) => !/^\[MSG:(?!JSON:)/.test(line))
+        .map(unwrapLine)
+        .join('');
+    const pattern =
+        /"SSID"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"SIGNAL"\s*:\s*"?(-?\d+)"?\s*,\s*"IS_PROTECTED"\s*:\s*"?(\w+)"?/g;
+    const bySsid = new Map();
+    let match = pattern.exec(text);
+    while (match) {
+        let ssid = match[1];
+        try {
+            ssid = JSON.parse(`"${match[1]}"`);
+        } catch (e) {
+            // se deja como vino
+        }
+        const signal = Number(match[2]);
+        const secure = match[3] === '1' || match[3] === 'true';
+        if (ssid && (!bySsid.has(ssid) || bySsid.get(ssid).signal < signal)) {
+            bySsid.set(ssid, { ssid, signal, secure });
+        }
+        match = pattern.exec(text);
+    }
+    return [...bySsid.values()].sort((a, b) => b.signal - a.signal);
+};
+
+const HIDDEN = /^(\.|system volume information$)/i;
+
+/** Archivos de la respuesta de $SD/List (con sus carpetas) y el espacio de la tarjeta. */
+export const parseSdList = (lines = []) => {
+    const files = [];
+    const dirStack = [];
+    const hiddenDepth = { value: -1 };
+    let space = null;
+
+    lines.forEach((raw) => {
+        const line = String(raw).replace(/\r$/, '');
+        const dir = line.match(/^\[DIR:( *)(.+?)\]?$/);
+        if (dir) {
+            const depth = dir[1].length;
+            dirStack.length = depth;
+            dirStack[depth] = dir[2];
+            if (hiddenDepth.value >= 0 && depth <= hiddenDepth.value) {
+                hiddenDepth.value = -1;
+            }
+            if (hiddenDepth.value < 0 && HIDDEN.test(dir[2])) {
+                hiddenDepth.value = depth;
+            }
+            return;
+        }
+        const file = line.match(/^\[FILE: ?( *)(.+?)\|SIZE:\s*(\d+)\]?$/);
+        if (file) {
+            let depth = file[1].length;
+            let name = file[2];
+            let path;
+            if (name.startsWith('/')) {
+                // Versiones viejas: ruta completa
+                path = name.replace(/^\/sd(?=\/)/i, '');
+                name = path.split('/').pop();
+                depth = path.split('/').length - 2;
+            } else {
+                if (hiddenDepth.value >= 0 && depth <= hiddenDepth.value) {
+                    hiddenDepth.value = -1;
+                }
+                path = `/${[...dirStack.slice(0, depth), name].join('/')}`;
+            }
+            if (hiddenDepth.value >= 0 || HIDDEN.test(name)) {
+                return;
+            }
+            files.push({ name, path, size: Number(file[3]), depth });
+            return;
+        }
+        const summary = line.match(/^\[(\S+) Free:\s*(.+?) Used:\s*(.+?) Total:\s*(.+?)\]?$/);
+        if (summary) {
+            space = { free: summary[2], used: summary[3], total: summary[4] };
+        }
+    });
+    return { files, space };
+};
+
+/** Datos de red y version que informa la placa en sus mensajes. */
+export const parseBoardLine = (line = '') => {
+    const text = String(line);
+    const info = {};
+    const version = text.match(/FluidNC\s+(v[\w.\-+]+)/i);
+    if (version) {
+        info.version = version[1];
+    }
+    const station = text.match(
+        /Mode=(STA|AP):SSID=(.*?):(?:Status=([^:]*):)?IP=([\d.]+)/,
+    );
+    if (station) {
+        info.mode = station[1];
+        info.ssid = station[2];
+        info.ip = station[4];
+        info.connected = station[1] === 'AP' ? true : /^connected$/i.test(station[3] || '');
+    }
+    const connected = text.match(/Connected - IP is ([\d.]+)/i);
+    if (connected) {
+        info.mode = 'STA';
+        info.ip = connected[1];
+        info.connected = true;
+    }
+    if (/No Wifi|WiFi Off|WiFi is disabled/i.test(text)) {
+        info.mode = 'OFF';
+        info.connected = false;
+        info.ip = '';
+    }
+    const machine = text.match(/\[MSG:Machine:\s*(.+?)\]?$/);
+    if (machine) {
+        info.machine = machine[1];
+    }
+    return Object.keys(info).length ? info : null;
+};
+
+/**
+ * Logica Smart de una conexion. `host` es el controlador Grbl, que da acceso a la
+ * conexion (write, emit, pausar consultas, puerto en bruto).
+ */
+export class FluidNCSmart {
+    host = null;
+
+    capture = null;
+
+    queue = Promise.resolve();
+
+    busy = false;
+
+    info = {
+        detected: false,
+        version: '',
+        machine: '',
+        mode: '',
+        ssid: '',
+        ip: '',
+        connected: false,
+        via: 'usb',
+    };
+
+    infoTimer = null;
+
+    constructor(host) {
+        this.host = host;
+    }
+
+    destroy() {
+        if (this.infoTimer) {
+            clearTimeout(this.infoTimer);
+        }
+        if (this.capture) {
+            this.capture.finish('La conexión se cerró.');
+        }
+        this.host = null;
+    }
+
+    // --- Lectura de lineas -------------------------------------------------
+
+    /** Se llama con cada linea que llega de la placa, antes de procesarla. */
+    onLine(line) {
+        const data = parseBoardLine(line);
+        if (data) {
+            const before = JSON.stringify(this.info);
+            Object.assign(this.info, data);
+            if (this.info.detected && before !== JSON.stringify(this.info)) {
+                this.emitInfoSoon();
+            }
+        }
+        if (this.capture) {
+            this.collect(line);
+        }
+    }
+
+    collect(raw) {
+        const line = String(raw).replace(/\r$/, '');
+        const text = line.trim();
+        if (!text || text.startsWith('<') || text.startsWith('[GC:')) {
+            return;
+        }
+        if (text === 'ok') {
+            // El "ok" de una consulta $G en curso no es el nuestro
+            if (this.host && this.host.isParserStateReply()) {
+                return;
+            }
+            this.capture.finish(null);
+            return;
+        }
+        if (/^error:/i.test(text)) {
+            this.capture.finish(errorText(text));
+            return;
+        }
+        this.capture.lines.push(line);
+    }
+
+    /** Se llama al detectar FluidNC en la conexion. */
+    detected() {
+        if (this.info.detected) {
+            return;
+        }
+        this.info.detected = true;
+        this.info.via = this.host.isNetwork() ? 'wifi' : 'usb';
+        if (this.info.via === 'wifi') {
+            this.info.ip = this.host.getAddress();
+            this.info.connected = true;
+        }
+        this.emitInfoSoon();
+        // Los datos de Wi-Fi llegan con $I; si no vinieron, se piden
+        setTimeout(() => {
+            if (this.host && !this.info.mode) {
+                this.refreshInfo();
+            }
+        }, 2500);
+    }
+
+    emitInfoSoon() {
+        if (this.infoTimer) {
+            clearTimeout(this.infoTimer);
+        }
+        this.infoTimer = setTimeout(() => {
+            this.infoTimer = null;
+            this.emitInfo();
+        }, 150);
+    }
+
+    emitInfo() {
+        if (this.host) {
+            this.host.emit('fluidnc:info', { ...this.info, busy: this.busy });
+        }
+    }
+
+    setBusy(busy) {
+        this.busy = busy;
+        this.emitInfo();
+    }
+
+    // --- Comandos ------------------------------------------------------------
+
+    run(task) {
+        const result = this.queue.then(task, task);
+        this.queue = result.catch(() => {});
+        return result;
+    }
+
+    async waitFeederIdle(maxMs = 5000) {
+        const start = Date.now();
+        while (this.host && this.host.isFeederBusy() && Date.now() - start < maxMs) {
+            // eslint-disable-next-line no-await-in-loop
+            await sleep(100);
+        }
+    }
+
+    /** Manda un comando y junta la respuesta hasta el ok. */
+    async exec(command, { timeout = 8000, echo } = {}) {
+        if (!this.host || !this.host.isOpen()) {
+            return { lines: [], error: 'La máquina no está conectada.' };
+        }
+        await this.waitFeederIdle();
+        this.host.setQueriesPaused(true);
+        try {
+            return await new Promise((resolve) => {
+                const capture = {
+                    lines: [],
+                    finish: (error) => {
+                        clearTimeout(timer);
+                        if (this.capture === capture) {
+                            this.capture = null;
+                        }
+                        resolve({ lines: capture.lines, error });
+                    },
+                };
+                const timer = setTimeout(
+                    () => capture.finish('La placa no respondió a tiempo.'),
+                    timeout,
+                );
+                this.capture = capture;
+                this.host.writeLine(command, echo === undefined ? command : echo);
+            });
+        } finally {
+            if (this.host) {
+                this.host.setQueriesPaused(false);
+            }
+        }
+    }
+
+    query(command, options) {
+        return this.run(() => this.exec(command, options));
+    }
+
+    ensureIdle(event, extra = {}) {
+        if (!this.host || !this.host.isOpen()) {
+            this.host?.emit(event, { ...extra, error: 'La máquina no está conectada.' });
+            return false;
+        }
+        if (!this.host.isIdle()) {
+            this.host.emit(event, {
+                ...extra,
+                error: 'Esperá a que la máquina termine el trabajo.',
+            });
+            return false;
+        }
+        return true;
+    }
+
+    async refreshInfo() {
+        await this.query('$I');
+        this.emitInfo();
+    }
+
+    async wifiScan() {
+        if (!this.ensureIdle('fluidnc:wifiScan', { networks: [] })) {
+            return;
+        }
+        this.setBusy(true);
+        const { lines, error } = await this.query('$WiFi/ListAPs', { timeout: 20000 });
+        this.setBusy(false);
+        const networks = parseApList(lines);
+        this.host?.emit('fluidnc:wifiScan', {
+            networks,
+            error: error || (networks.length === 0 ? 'No se encontraron redes Wi-Fi.' : null),
+        });
+    }
+
+    async wifiConnect(ssid, password = '') {
+        if (!this.ensureIdle('fluidnc:wifiConnect', { ssid })) {
+            return;
+        }
+        this.setBusy(true);
+        const steps = [
+            [`$Sta/SSID=${ssid}`],
+            password
+                ? [`$Sta/Password=${password}`, '$Sta/Password=********']
+                : null,
+            ['$Sta/IPMode=DHCP'],
+            // Si no puede conectarse a la red, la placa arma su propia red "FluidNC"
+            ['$WiFi/Mode=STA>AP'],
+        ].filter(Boolean);
+        for (const [command, echo] of steps) {
+            // eslint-disable-next-line no-await-in-loop
+            const { error } = await this.query(command, { echo });
+            if (error) {
+                this.setBusy(false);
+                this.host?.emit('fluidnc:wifiConnect', { ssid, error });
+                return;
+            }
+        }
+        this.host?.emit('fluidnc:wifiConnect', { ssid, restarting: true });
+        this.info = { ...this.info, mode: '', ip: '', connected: false, ssid };
+        this.setBusy(false);
+        // Reinicia la placa para que use la red nueva
+        this.host?.writeLine('$Bye', '$Bye');
+    }
+
+    async sdList() {
+        if (!this.ensureIdle('fluidnc:sdList', { files: [] })) {
+            return;
+        }
+        const { lines, error } = await this.query('$SD/List', { timeout: 20000 });
+        const { files, space } = parseSdList(lines);
+        this.host?.emit('fluidnc:sdList', { files, space, error });
+    }
+
+    async sdDelete(path) {
+        if (!this.ensureIdle('fluidnc:sdList', { files: [] })) {
+            return;
+        }
+        const { error } = await this.query(`$SD/Delete=${path}`);
+        if (error) {
+            this.host?.emit('fluidnc:sdError', { error });
+        }
+        await this.sdList();
+    }
+
+    async sdShow(path) {
+        const name = String(path).split('/').pop();
+        if (!this.ensureIdle('fluidnc:sdFile', { path, name })) {
+            return;
+        }
+        this.setBusy(true);
+        const { lines, error } = await this.query(`$SD/Show=${path}`, {
+            timeout: 300000,
+            echo: `$SD/Show=${path}`,
+        });
+        this.setBusy(false);
+        const content = lines.filter((line) => !/^\[MSG:/.test(line)).join('\n');
+        this.host?.emit('fluidnc:sdFile', { path, name, content, error });
+    }
+
+    /** Copia archivos a la tarjeta: por Wi-Fi si se puede, si no por cable. */
+    async sdUpload(files = []) {
+        if (!this.ensureIdle('fluidnc:upload', { state: 'error' })) {
+            return;
+        }
+        this.setBusy(true);
+        const count = files.length;
+        for (let index = 0; index < count; index++) {
+            const file = files[index];
+            const name = String(file.name || 'archivo.nc')
+                .replace(/[\\/:*?"<>|]+/g, '_')
+                .trim();
+            const data = Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data || '');
+            const key = file.key || `${index}-${name}`;
+            const report = (payload) =>
+                this.host?.emit('fluidnc:upload', { key, name, index, count, ...payload });
+
+            // eslint-disable-next-line no-await-in-loop
+            const result = await this.run(() => this.uploadOne(name, data, report));
+            if (result.error) {
+                report({ state: 'error', error: result.error, method: result.method });
+            } else {
+                report({ state: 'done', progress: 100, method: result.method });
+            }
+        }
+        this.setBusy(false);
+        await this.sdList();
+    }
+
+    async uploadOne(name, data, report) {
+        const wifiIp = this.host.isNetwork()
+            ? this.host.getAddress()
+            : this.info.mode === 'STA' && this.info.connected && this.info.ip;
+
+        if (wifiIp) {
+            report({ state: 'progress', progress: 0, method: 'wifi' });
+            try {
+                await httpUploadSD(wifiIp, name, data, (progress) =>
+                    report({ state: 'progress', progress, method: 'wifi' }),
+                );
+                return { method: 'wifi' };
+            } catch (err) {
+                if (this.host.isNetwork()) {
+                    return { method: 'wifi', error: err.message || String(err) };
+                }
+                // Por cable queda la copia por XModem
+            }
+        }
+
+        report({ state: 'progress', progress: 0, method: 'usb' });
+        const stream = this.host.getStream();
+        if (!stream) {
+            return { method: 'usb', error: 'La máquina no está conectada.' };
+        }
+        await this.waitFeederIdle();
+        this.host.setQueriesPaused(true);
+        this.host.setTransferring(true);
+        await sleep(400);
+        try {
+            await xmodemSend(stream, data, {
+                command: `$Xmodem/Receive=/sd/${name}\n`,
+                onProgress: (progress) => report({ state: 'progress', progress, method: 'usb' }),
+            });
+            return { method: 'usb' };
+        } catch (err) {
+            return { method: 'usb', error: err.message || String(err) };
+        } finally {
+            if (this.host) {
+                this.host.restoreListeners();
+                this.host.setTransferring(false);
+                this.host.setQueriesPaused(false);
+            }
+            // FluidNC contesta "ok" al terminar; se le da un momento
+            await sleep(600);
+        }
+    }
+}

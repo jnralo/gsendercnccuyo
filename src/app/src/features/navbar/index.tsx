@@ -11,10 +11,14 @@ import { useSettings } from '../Config/utils/SettingsContext.tsx';
 import Blocker from './components/Blocker.tsx';
 import { Confirm } from 'app/components/ConfirmationDialog/ConfirmationDialogLib.ts';
 import pubsub from 'pubsub-js';
+import { LuWifi } from 'react-icons/lu';
+import { useIsSmart, useSmartLayout } from 'app/features/Smart/hooks';
 
 export const NavBar = () => {
     const { settingsAreDirty, setSettingsAreDirty } = useSettings();
     const simpleMode = useSimpleMode();
+    const isSmart = useIsSmart();
+    const smartLayout = useSmartLayout();
     const location = useLocation();
     const navigate = useNavigate();
     const blocker = new Blocker();
@@ -81,6 +85,15 @@ export const NavBar = () => {
                         onClick={(e) => checkIfNeedsBlock(e, 'tools')}
                     />
                     </>
+                )}
+
+                {isSmart && smartLayout === 1 && (
+                    <NavbarLink
+                        href="smart"
+                        icon={LuWifi}
+                        label="Smart"
+                        onClick={(e) => checkIfNeedsBlock(e, 'smart')}
+                    />
                 )}
 
                 <NavbarLink

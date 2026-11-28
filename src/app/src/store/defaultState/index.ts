@@ -182,6 +182,9 @@ const defaultState: State = {
         language: 'es',
         simpleMode: true,
         consoleLayout: 4,
+        // Vista elegida para las funciones Smart (1 a 4) y placas conocidas en la red
+        smartLayout: 2,
+        smartBoards: [],
         accessibility: {
             statusAnnouncements: false,
             jobProgressAnnouncements: false,

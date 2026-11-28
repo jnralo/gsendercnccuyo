@@ -45,6 +45,7 @@ import { LuDrill } from 'react-icons/lu';
 import { AccessoryInstaller } from 'app/features/AccessoryInstaller';
 import { MachineCatalog } from 'app/features/MachineCatalog';
 import { Drivers } from 'app/features/Drivers';
+import { SmartPage } from 'app/features/Smart/SmartViews';
 
 export const ReactRoutes = () => {
     return (
@@ -53,6 +54,7 @@ export const ReactRoutes = () => {
                 <Route index element={<></>} />
                 <Route path="models" element={<MachineCatalog />} />
                 <Route path="drivers" element={<Drivers />} />
+                <Route path="smart" element={<SmartPage />} />
                 <Route
                     path="configuration"
                     element={

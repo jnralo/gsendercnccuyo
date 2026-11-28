@@ -99,6 +99,7 @@ import {
 	parseConfigFileName,
 	toFluidNCSetting,
 } from "./fluidnc";
+import { FluidNCSmart } from "./fluidncSmart";
 // % commands
 const WAIT = "%wait";
 const PREHOOK_COMPLETE = "%pre_complete";
@@ -127,6 +128,13 @@ class GrblController {
 
 	fluidncSaveTimer = null;
 
+	// Wi-Fi, tarjeta SD y copia de archivos en placas FluidNC (linea Smart)
+	smart = null;
+
+	smartQueriesPaused = false;
+
+	smartTransferring = false;
+
 	connectionEventListener = {
 		data: (data) => {
 			log.silly(`< ${data}`);
@@ -134,11 +142,13 @@ class GrblController {
 			if (!this.isFluidNC && isFluidNCLine(line)) {
 				this.isFluidNC = true;
 				log.info("FluidNC detectado: se traducen los ajustes $1xx");
+				this.smart?.detected();
 			}
 			const configFile = parseConfigFileName(line);
 			if (configFile) {
 				this.fluidncConfigFile = configFile;
 			}
+			this.smart?.onLine(line);
 			this.runner.parse(line);
 		},
 		close: (err) => {
@@ -263,6 +273,14 @@ class GrblController {
 		this.connection = connection;
 		if (!this.connection) {
 			throw new Error("connection must be specified");
+		}
+
+		this.smart = new FluidNCSmart(this);
+		// La respuesta que identifico a la placa ya paso por la conexion
+		if (this.connection.isFluidNC) {
+			this.isFluidNC = true;
+			log.info("FluidNC detectado al conectar: se traducen los ajustes $1xx");
+			setTimeout(() => this.smart?.detected(), 0);
 		}
 
 		this.connection.setWriteFilter((data) => {
@@ -1117,6 +1135,11 @@ class GrblController {
 				return;
 			}
 
+			// Comando Smart (FluidNC) en curso: su respuesta no se tiene que mezclar
+			if (this.smartQueriesPaused) {
+				return;
+			}
+
 			const now = new Date().getTime();
 
 			// The status report query (?) is a realtime command, it does not consume the receive buffer.
@@ -1146,6 +1169,10 @@ class GrblController {
 		const queryParserState = _.throttle(() => {
 			// Check the ready flag
 			if (!this.ready) {
+				return;
+			}
+
+			if (this.smartQueriesPaused) {
 				return;
 			}
 
@@ -1392,6 +1419,10 @@ class GrblController {
 	}
 
 	destroy() {
+		if (this.smart) {
+			this.smart.destroy();
+			this.smart = null;
+		}
 		if (this.queryTimer) {
 			clearInterval(this.queryTimer);
 			this.queryTimer = null;
@@ -1564,6 +1595,9 @@ class GrblController {
 			socket.emit("workflow:state", this.workflow.state);
 		}
 		socket.emit("homing:has-homed", this.hasHomedSet);
+		if (this.smart?.info.detected) {
+			socket.emit("fluidnc:info", { ...this.smart.info, busy: this.smart.busy });
+		}
 	}
 
 	emit(eventName, ...args) {
@@ -2346,6 +2380,31 @@ class GrblController {
 					this.emit("wizard:next", stepIndex, substepIndex);
 				};
 			},
+			"fluidnc:info": () => {
+				this.smart?.refreshInfo();
+			},
+			"fluidnc:wifiScan": () => {
+				this.smart?.wifiScan();
+			},
+			"fluidnc:wifiConnect": () => {
+				const [ssid, password] = args;
+				this.smart?.wifiConnect(String(ssid || ""), String(password || ""));
+			},
+			"fluidnc:sdList": () => {
+				this.smart?.sdList();
+			},
+			"fluidnc:sdDelete": () => {
+				const [path] = args;
+				this.smart?.sdDelete(String(path || ""));
+			},
+			"fluidnc:sdShow": () => {
+				const [path] = args;
+				this.smart?.sdShow(String(path || ""));
+			},
+			"fluidnc:sdUpload": () => {
+				const [files] = args;
+				this.smart?.sdUpload(Array.isArray(files) ? files : []);
+			},
 			updateEstimateData: () => {
 				const [estimateData] = args;
 				this.sender.setEstimateData(estimateData.estimates);
@@ -2368,6 +2427,12 @@ class GrblController {
 			return;
 		}
 
+		// Durante la copia de un archivo por cable cualquier otro dato la rompe
+		if (this.smartTransferring) {
+			log.warn("Comando descartado: copia de archivo a la SD en curso");
+			return;
+		}
+
 		const cmd = data.trim();
 
 		this.actionMask.replyStatusReport =
@@ -2381,6 +2446,61 @@ class GrblController {
 		});
 
 		log.silly(`> ${data}`);
+	}
+
+	// --- Acceso para FluidNCSmart (funciones de la linea Smart) ---------------
+
+	isParserStateReply() {
+		return Boolean(this.actionMask?.queryParserState?.reply);
+	}
+
+	isFeederBusy() {
+		return Boolean(
+			this.feeder && (this.feeder.isPending() || this.feeder.hasOutstanding()),
+		);
+	}
+
+	isIdle() {
+		return Boolean(this.workflow && this.workflow.state === WORKFLOW_STATE_IDLE);
+	}
+
+	isNetwork() {
+		return Boolean(this.connection && this.connection.isNetwork());
+	}
+
+	getAddress() {
+		return this.options.port;
+	}
+
+	getStream() {
+		return this.connection ? this.connection.getConnectionObject() : null;
+	}
+
+	restoreListeners() {
+		if (this.connection && this.isOpen()) {
+			this.connection.restoreListeners();
+		}
+	}
+
+	setQueriesPaused(paused) {
+		this.smartQueriesPaused = paused;
+		if (!paused) {
+			// que la proxima consulta de estado salga enseguida
+			this.actionMask.queryStatusReport = false;
+		}
+	}
+
+	setTransferring(transferring) {
+		this.smartTransferring = transferring;
+	}
+
+	/** Manda una linea tal cual (sin filtros de comentarios) y la muestra en la consola. */
+	writeLine(line, echo = line) {
+		if (this.isClose() || this.smartTransferring) {
+			return;
+		}
+		this.emit("serialport:write", `${echo}\n`, { source: WRITE_SOURCE_CLIENT });
+		this.connection.writeImmediate(`${line}\n`);
 	}
 
 	/**

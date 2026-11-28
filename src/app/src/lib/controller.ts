@@ -113,6 +113,14 @@ export interface ControllerListeners {
     requestEstimateData: Array<Function>;
     'job:start': Array<Function>;
     'job:stop': Array<Function>;
+    'fluidnc:info': Array<Function>;
+    'fluidnc:wifiScan': Array<Function>;
+    'fluidnc:wifiConnect': Array<Function>;
+    'fluidnc:sdList': Array<Function>;
+    'fluidnc:sdError': Array<Function>;
+    'fluidnc:sdFile': Array<Function>;
+    'fluidnc:upload': Array<Function>;
+    'fluidnc:scan': Array<Function>;
     'sdcard:files': Array<Function>;
     'sdcard:clear': Array<Function>;
     'sdcard:json': Array<Function>;
@@ -229,6 +237,14 @@ class Controller {
         'ymodem:progress': [],
         'ymodem:error': [],
         'job:stop': [],
+        'fluidnc:info': [],
+        'fluidnc:wifiScan': [],
+        'fluidnc:wifiConnect': [],
+        'fluidnc:sdList': [],
+        'fluidnc:sdError': [],
+        'fluidnc:sdFile': [],
+        'fluidnc:upload': [],
+        'fluidnc:scan': [],
     };
 
     context = {
@@ -497,6 +513,11 @@ class Controller {
     // @param {function} [callback] Called once completed.
     listAllIps(callback: Function = null): void {
         this.socket && this.socket.emit('listAllIps', callback);
+    }
+
+    // CNCuyo Control: busca placas FluidNC (linea Smart) en la red local
+    scanFluidNC(knownIps: string[] = []): void {
+        this.socket && this.socket.emit('fluidnc:scan', knownIps);
     }
 
     networkScan(port: string, target: string): void {

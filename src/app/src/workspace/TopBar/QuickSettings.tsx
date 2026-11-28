@@ -10,6 +10,7 @@ import {
     consoleState,
     useConsoleOpen,
 } from 'app/features/ConsoleDock/consoleState';
+import { SmartTopButton } from 'app/features/Smart/EntryPoints';
 
 const buttonClass =
     'h-8 min-w-8 px-2 flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 text-sm font-semibold hover:bg-gray-200 dark:bg-dark dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700';
@@ -34,6 +35,7 @@ export function QuickSettings() {
             data-no-translate
             data-tour="quick-settings"
         >
+            <SmartTopButton buttonClass={buttonClass} />
             <button
                 type="button"
                 className={cx(buttonClass, 'gap-1', {

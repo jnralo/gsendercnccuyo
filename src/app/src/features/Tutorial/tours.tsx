@@ -38,6 +38,11 @@ export const TOURS: Record<TourId, Tour> = {
                         </li>
                         <li>Tutorial: estas guías.</li>
                         <li>
+                            Smart (solo modelos Smart): Wi-Fi de la placa,
+                            archivos de la tarjeta SD y conexión sin cable. Con
+                            los números 1 a 4 elegís dónde aparece.
+                        </li>
+                        <li>
                             Simple / Avanzado: muestra u oculta las opciones
                             avanzadas.
                         </li>

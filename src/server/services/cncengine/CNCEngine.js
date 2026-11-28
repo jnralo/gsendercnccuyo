@@ -46,6 +46,7 @@ import DFUFlasher from '../../lib/Firmware/Flashing/DFUFlasher';
 import UF2Flasher from '../../lib/Firmware/Flashing/UF2Flasher';
 import delay from '../../lib/delay';
 import Connection from '../../lib/Connection';
+import { scanFluidNC } from '../../lib/fluidncNet';
 import { VISUALIZER_SECONDARY } from '../../../app/src/constants';
 
 const log = logger('service:cncengine');
@@ -426,6 +427,17 @@ class CNCEngine {
                     .catch(err => {
                         log.error(err);
                     });
+            });
+
+            // CNCuyo Control: busca placas FluidNC (linea Smart) en la red local
+            socket.on('fluidnc:scan', async (knownIps = []) => {
+                try {
+                    const found = await scanFluidNC(Array.isArray(knownIps) ? knownIps : []);
+                    socket.emit('fluidnc:scan', found);
+                } catch (err) {
+                    log.error(err);
+                    socket.emit('fluidnc:scan', []);
+                }
             });
 
             //Sends back a list of available IPs in the computer

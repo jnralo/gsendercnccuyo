@@ -51,6 +51,7 @@ import { useSelector } from 'react-redux';
 import { toast } from 'app/lib/toaster';
 import get from 'lodash/get';
 import { Tooltip } from 'app/components/Tooltip';
+import { SmartSdButton } from 'app/features/Smart/EntryPoints';
 
 const ButtonControlGroup = () => {
     const posthog = usePostHog();
@@ -321,6 +322,7 @@ const ButtonControlGroup = () => {
                     id="fileInput"
                 />
             </div>
+            <SmartSdButton />
         </div>
     );
 };

@@ -16,6 +16,7 @@ import { PortListings } from './components/PortListings';
 import { DisconnectButton } from './components/DisconnectButton';
 import { Port } from './definitions';
 import { findMachinePort } from 'app/features/Drivers/drivers';
+import { SmartConnectTabs } from 'app/features/Smart/EntryPoints';
 import WidgetConfig from '../WidgetConfig/WidgetConfig';
 import pubsub from 'pubsub-js';
 import {
@@ -72,6 +73,30 @@ function Connection(props: ConnectionProps) {
 
     const [activePort, setActivePort] = useState('');
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+    // Conectar y desconectar desde las funciones Smart (por IP, sin pasar por este menu)
+    const handlersRef = useRef<{
+        connect: (port: string, type: ConnectionType) => void;
+        disconnect: () => void;
+    } | null>(null);
+    useEffect(() => {
+        const connectToken = pubsub.subscribe(
+            'cncuyo:connect',
+            (_msg: string, data: { port: string; type: keyof typeof ConnectionType }) => {
+                handlersRef.current?.connect(
+                    data.port,
+                    ConnectionType[data.type] || ConnectionType.ETHERNET,
+                );
+            },
+        );
+        const disconnectToken = pubsub.subscribe('cncuyo:disconnect', () => {
+            handlersRef.current?.disconnect();
+        });
+        return () => {
+            pubsub.unsubscribe(connectToken);
+            pubsub.unsubscribe(disconnectToken);
+        };
+    }, []);
 
     const [isOpen, setIsOpen] = useState(false);
 
@@ -214,6 +239,23 @@ function Connection(props: ConnectionProps) {
             refreshPorts();
         });
     }
+
+    handlersRef.current = {
+        connect: (port, type) => {
+            if (
+                connectionState === ConnectionState.CONNECTED ||
+                connectionState === ConnectionState.CONNECTING
+            ) {
+                return;
+            }
+            handleConnect(port, type);
+        },
+        disconnect: () => {
+            if (connectionState === ConnectionState.CONNECTED) {
+                onDisconnectClick();
+            }
+        },
+    };
 
     function attemptAutoConnect(force = false) {
         const autoReconnect = connectionConfig.get('autoReconnect', false);
@@ -361,13 +403,17 @@ function Connection(props: ConnectionProps) {
                         className="w-auto p-0 min-w-[250px] mt-1"
                         onOpenAutoFocus={(e) => e.preventDefault()}
                     >
-                        <PortListings
-                            connectHandler={(port, type) => {
-                                handleConnect(port, type);
-                                setIsOpen(false);
-                            }}
-                            unrecognizedPorts={props.unrecognizedPorts}
-                            ports={props.ports}
+                        <SmartConnectTabs
+                            usb={
+                                <PortListings
+                                    connectHandler={(port, type) => {
+                                        handleConnect(port, type);
+                                        setIsOpen(false);
+                                    }}
+                                    unrecognizedPorts={props.unrecognizedPorts}
+                                    ports={props.ports}
+                                />
+                            }
                         />
                     </PopoverContent>
                 )}

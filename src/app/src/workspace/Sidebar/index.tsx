@@ -7,6 +7,7 @@ import { ModelButton } from './ModelButton';
 import { FirstRunWizard } from 'app/features/FirstRunWizard';
 import { TourHost } from 'app/features/Tutorial/TourHost';
 import { ConsoleDock } from 'app/features/ConsoleDock';
+import { SmartHost } from 'app/features/Smart/SmartViews';
 
 export const Sidebar = () => {
     return (
@@ -24,6 +25,7 @@ export const Sidebar = () => {
             <FirstRunWizard />
             <TourHost />
             <ConsoleDock />
+            <SmartHost />
         </div>
     );
 };
