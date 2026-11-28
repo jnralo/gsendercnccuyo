@@ -165,7 +165,7 @@ export function WifiSection({ compact }: { compact?: boolean }) {
                                     type={showPassword ? 'text' : 'password'}
                                     value={password}
                                     onChange={(event) => setPassword(event.target.value)}
-                                    placeholder={`Contraseña de "${chosen.ssid}"`}
+                                    placeholder="Contraseña"
                                     autoComplete="off"
                                     className="w-full rounded-md border border-gray-300 bg-white py-1.5 pl-2.5 pr-8 text-sm text-gray-900 outline-none focus:border-[#F47B20] dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                                 />

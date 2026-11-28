@@ -262,7 +262,7 @@ export class FluidNCSmart {
         this.emitInfoSoon();
         // Los datos de Wi-Fi llegan con $I; si no vinieron, se piden
         setTimeout(() => {
-            if (this.host && !this.info.mode) {
+            if (this.host && (!this.info.mode || !this.info.version)) {
                 this.refreshInfo();
             }
         }, 2500);

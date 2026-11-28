@@ -280,7 +280,13 @@ class GrblController {
 		if (this.connection.isFluidNC) {
 			this.isFluidNC = true;
 			log.info("FluidNC detectado al conectar: se traducen los ajustes $1xx");
-			setTimeout(() => this.smart?.detected(), 0);
+			const firmwareLine = this.connection.firmwareLine;
+			setTimeout(() => {
+				if (firmwareLine) {
+					this.smart?.onLine(firmwareLine);
+				}
+				this.smart?.detected();
+			}, 0);
 		}
 
 		this.connection.setWriteFilter((data) => {

@@ -38,6 +38,8 @@ class Connection extends EventEmitter {
     // CNCuyo Control: la placa se identifico como FluidNC (linea Smart)
     isFluidNC = false;
 
+    firmwareLine = '';
+
     connectionEventListener = {
         data: (data) => {
             this.emit('data', data);
@@ -69,6 +71,7 @@ class Connection extends EventEmitter {
                     this.controllerType = GRBL;
                     // CNCuyo Control: FluidNC se identifica en la misma respuesta
                     this.isFluidNC = /fluidnc/i.test(data);
+                    this.firmwareLine = data;
                     this.stopFirmwareDetection();
                     this.emit(
                         'firmwareFound',
@@ -395,6 +398,7 @@ class Connection extends EventEmitter {
             this.controllerType = null;
         }
         this.isFluidNC = false;
+        this.firmwareLine = '';
     }
 
     isNetwork() {
