@@ -29,6 +29,24 @@ jobs:
         run: choco install -y vcredist2017
       - name: Checkout code
         uses: actions/checkout@v4
+      # Al publicar una version (etiqueta vX.Y.Z) la etiqueta tiene que coincidir con
+      # package.json: si no, los programas instalados avisarian de una version que no es.
+      - name: Check release version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          SRC_VERSION=$(node -p "require('./src/package.json').version")
+          if [ "$VERSION" != "$PKG_VERSION" ] || [ "$VERSION" != "$SRC_VERSION" ]; then
+            echo "La etiqueta $GITHUB_REF_NAME no coincide con package.json ($PKG_VERSION) / src/package.json ($SRC_VERSION)"
+            exit 1
+          fi
+          if [ -f "notas-de-version/$VERSION.md" ]; then
+            cp "notas-de-version/$VERSION.md" release-body.md
+          else
+            echo "CNCuyo Control $VERSION" > release-body.md
+          fi
       - name: Setup and build
         uses: ./.github/actions/setup-build
       - name: Build Windows binaries
@@ -47,10 +65,14 @@ jobs:
           path: releases/windows/*.exe
           compression-level: 0 # el .exe ya esta comprimido
           retention-days: 14
+      # Version publica: los programas instalados la ven y avisan (electron-app/updater.js)
       - name: Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
+          name: CNCuyo Control ${{ github.ref_name }}
+          body_path: release-body.md
           files: releases/windows/*.exe
-          prerelease: true
-          draft: true
+          prerelease: false
+          draft: false
+          make_latest: true

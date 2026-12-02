@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import pubsub from 'pubsub-js';
-import { LuGraduationCap } from 'react-icons/lu';
+import { LuGraduationCap, LuRefreshCw } from 'react-icons/lu';
+
+import { appUpdate } from 'app/features/AppUpdate';
+import { toast } from 'app/lib/toaster';
 
 const ITEMS = [
     {
@@ -23,7 +26,28 @@ const ITEMS = [
 /** Boton "Tutorial" de la barra superior, con las guias disponibles. */
 export function TutorialMenu({ buttonClass }: { buttonClass: string }) {
     const [open, setOpen] = useState(false);
+    const [checking, setChecking] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
+
+    const checkUpdates = async () => {
+        setChecking(true);
+        try {
+            const result = await appUpdate.checkNow();
+            if (!result.latest) {
+                toast.success(`Ya tenés la última versión (${result.current}).`, {
+                    position: 'bottom-right',
+                });
+            }
+            setOpen(false);
+        } catch (err) {
+            toast.error(
+                'No se pudo buscar actualizaciones. Revisá la conexión a internet.',
+                { position: 'bottom-right' },
+            );
+        } finally {
+            setChecking(false);
+        }
+    };
 
     useEffect(() => {
         if (!open) {
@@ -70,6 +94,17 @@ export function TutorialMenu({ buttonClass }: { buttonClass: string }) {
                             </span>
                         </button>
                     ))}
+                    {appUpdate.isAvailable() && (
+                        <button
+                            type="button"
+                            className="flex w-full items-center gap-2 bg-gray-50 px-3 py-2 text-left text-sm font-semibold text-gray-700 hover:bg-orange-50 disabled:opacity-60 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                            disabled={checking}
+                            onClick={checkUpdates}
+                        >
+                            <LuRefreshCw className={checking ? 'animate-spin' : undefined} />
+                            {checking ? 'Buscando…' : 'Buscar actualizaciones'}
+                        </button>
+                    )}
                 </div>
             )}
         </div>

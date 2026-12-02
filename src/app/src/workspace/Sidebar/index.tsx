@@ -8,6 +8,7 @@ import { FirstRunWizard } from 'app/features/FirstRunWizard';
 import { TourHost } from 'app/features/Tutorial/TourHost';
 import { ConsoleDock } from 'app/features/ConsoleDock';
 import { SmartHost } from 'app/features/Smart/SmartViews';
+import { AppUpdateNotice } from 'app/features/AppUpdate';
 
 export const Sidebar = () => {
     return (
@@ -26,6 +27,7 @@ export const Sidebar = () => {
             <TourHost />
             <ConsoleDock />
             <SmartHost />
+            <AppUpdateNotice />
         </div>
     );
 };

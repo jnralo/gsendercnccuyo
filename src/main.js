@@ -30,6 +30,8 @@ import {
     screen,
     session,
     clipboard,
+    net,
+    shell,
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import Store from 'electron-store';
@@ -47,6 +49,7 @@ import pkg from './package.json';
 import { parseAndReturnGCode } from './electron-app/RecentFiles';
 import { asyncCallWithTimeout } from './electron-app/AsyncTimeout';
 import { getGRBLLog } from './electron-app/grblLogs';
+import { createUpdater } from './electron-app/updater';
 
 // Hot reload in development
 if (process.env.NODE_ENV === 'development') {
@@ -75,7 +78,8 @@ const externalRendererUrl = process.env.NODE_ENV === 'development'
     : '';
 
 // Reporte de errores a Sentry DESACTIVADO (antes enviaba datos a Sienci Labs).
-// Actualizaciones automaticas DESACTIVADAS hasta tener un canal de releases propio.
+// El actualizador de gSender (electron-updater) queda apagado: CNCuyo Control usa su
+// propio aviso de versiones nuevas (electron-app/updater.js) con GitHub Releases.
 const AUTO_UPDATE_ENABLED = false;
 
 const main = () => {
@@ -393,6 +397,24 @@ const main = () => {
                         );
                 }
             });
+
+            // Aviso de versiones nuevas (GitHub Releases de CNCuyo Control)
+            const updater = createUpdater({
+                net,
+                shell,
+                app,
+                ipcMain,
+                log,
+                getWindow: () => windowManager?.getWindow(),
+                currentVersion: pkg.version,
+            });
+            updater.register();
+            if (
+                process.platform === 'win32' &&
+                (app.isPackaged || process.env.CNCUYO_UPDATE_TEST)
+            ) {
+                updater.start();
+            }
 
             ipcMain.handle('copy-to-clipboard', (_channel, text) => {
                 if (!text) {

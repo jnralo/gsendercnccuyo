@@ -1,0 +1,332 @@
+// Aviso de version nueva de CNCuyo Control. El proceso principal (electron-app/
+// updater.js) consulta GitHub Releases y manda los avisos; aca se muestra la
+// tarjeta para descargar e instalar.
+
+import { useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
+import cx from 'classnames';
+import { LuChevronDown, LuChevronUp, LuDownload, LuX } from 'react-icons/lu';
+
+import { RootState } from 'app/store/redux';
+import { WORKFLOW_STATE_PAUSED, WORKFLOW_STATE_RUNNING } from 'app/constants';
+
+const ORANGE = '#F47B20';
+
+export interface UpdateInfo {
+    current: string;
+    version: string;
+    notes: string;
+    publishedAt: string;
+    size: number;
+    pageUrl: string;
+}
+
+type Phase = 'available' | 'downloading' | 'downloaded' | 'error';
+
+interface UpdateState {
+    info: UpdateInfo | null;
+    phase: Phase;
+    percent: number;
+    received: number;
+    total: number;
+    error: string;
+    hidden: boolean;
+}
+
+let state: UpdateState = {
+    info: null,
+    phase: 'available',
+    percent: 0,
+    received: 0,
+    total: 0,
+    error: '',
+    hidden: true,
+};
+const subscribers = new Set<() => void>();
+const setState = (partial: Partial<UpdateState>) => {
+    state = { ...state, ...partial };
+    subscribers.forEach((fn) => fn());
+};
+const subscribe = (fn: () => void) => {
+    subscribers.add(fn);
+    return () => subscribers.delete(fn);
+};
+const useUpdateState = () =>
+    useSyncExternalStore(subscribe, () => state, () => state);
+
+type Ipc = {
+    invoke: (channel: string, ...args: unknown[]) => Promise<any>;
+    on: (channel: string, fn: (event: unknown, payload: any) => void) => void;
+};
+// El preload de Electron deja ipcRenderer en window; en el navegador no existe
+const ipc = (): Ipc | null => (window as any).ipcRenderer || null;
+
+let listening = false;
+const listen = () => {
+    const renderer = ipc();
+    if (listening || !renderer) {
+        return;
+    }
+    listening = true;
+    renderer.on('cncuyo:update-available', (_event, info: UpdateInfo) => {
+        const sameVersion = state.info?.version === info.version;
+        // Si el usuario dijo "Mas tarde" en esta sesion, no se vuelve a abrir solo
+        if (sameVersion && state.hidden) {
+            return;
+        }
+        setState({
+            info,
+            phase: sameVersion ? state.phase : 'available',
+            hidden: false,
+        });
+    });
+    renderer.on('cncuyo:update-progress', (_event, payload) => {
+        setState({
+            phase: 'downloading',
+            percent: payload.percent,
+            received: payload.received,
+            total: payload.total,
+        });
+    });
+    renderer.on('cncuyo:update-downloaded', () => {
+        setState({ phase: 'downloaded', percent: 100, hidden: false });
+    });
+    renderer.on('cncuyo:update-error', (_event, payload) => {
+        setState({ phase: 'error', error: payload.message, hidden: false });
+    });
+};
+listen();
+
+const MB = 1024 * 1024;
+const mb = (bytes: number) => `${Math.round(bytes / MB)} MB`;
+
+export const appUpdate = {
+    isAvailable: () => Boolean(ipc()),
+    /** Consulta a pedido del usuario. */
+    async checkNow(): Promise<{ current: string; latest: UpdateInfo | null }> {
+        const renderer = ipc();
+        if (!renderer) {
+            throw new Error('Solo en el programa instalado');
+        }
+        const result = await renderer.invoke('cncuyo:update-check');
+        if (result?.latest) {
+            const sameVersion = state.info?.version === result.latest.version;
+            setState({
+                info: result.latest,
+                phase: sameVersion ? state.phase : 'available',
+                hidden: false,
+            });
+        }
+        return result;
+    },
+    download() {
+        setState({ phase: 'downloading', percent: 0, received: 0, error: '' });
+        ipc()?.invoke('cncuyo:update-download');
+    },
+    cancel() {
+        ipc()?.invoke('cncuyo:update-cancel');
+        setState({ phase: 'available', percent: 0, received: 0 });
+    },
+    async install() {
+        try {
+            await ipc()?.invoke('cncuyo:update-install');
+        } catch (err) {
+            setState({
+                phase: 'error',
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+    },
+    openPage() {
+        ipc()?.invoke('cncuyo:update-open-page');
+    },
+    later() {
+        setState({ hidden: true });
+    },
+};
+
+/** Notas de la version en texto simple: titulos y vinetas. */
+function Notes({ text }: { text: string }) {
+    const lines = text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, 30);
+    return (
+        <div className="max-h-40 overflow-y-auto rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-700 dark:bg-gray-800 dark:text-gray-200">
+            {lines.map((line, index) => {
+                const heading = line.match(/^#+\s*(.*)$/);
+                if (heading) {
+                    return (
+                        <div key={index} className="mt-1 font-bold first:mt-0">
+                            {heading[1]}
+                        </div>
+                    );
+                }
+                const bullet = line.match(/^[-*]\s+(.*)$/);
+                const content = (bullet ? bullet[1] : line).replace(/\*\*(.+?)\*\*/g, '$1');
+                return (
+                    <div key={index} className={bullet ? 'flex gap-1.5' : undefined}>
+                        {bullet && <span style={{ color: ORANGE }}>•</span>}
+                        <span>{content}</span>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+const buttonBase =
+    'inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60';
+const primary = `${buttonBase} border-[#F47B20] bg-[#F47B20] text-white hover:bg-[#E06A10]`;
+const ghost = `${buttonBase} border-gray-300 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-dark dark:text-gray-200 dark:hover:bg-gray-700`;
+
+/** Tarjeta de aviso, abajo a la izquierda. Va montada una sola vez (en el menu lateral). */
+export function AppUpdateNotice() {
+    const update = useUpdateState();
+    const [showNotes, setShowNotes] = useState(false);
+    const workflowState = useSelector((s: RootState) => s.controller.workflow.state);
+    const jobRunning =
+        workflowState === WORKFLOW_STATE_RUNNING || workflowState === WORKFLOW_STATE_PAUSED;
+
+    if (!update.info || update.hidden) {
+        return null;
+    }
+    const { info, phase } = update;
+
+    return createPortal(
+        <div
+            className="fixed bottom-4 left-20 flex w-[380px] flex-col gap-2.5 rounded-xl border border-gray-200 border-t-4 bg-white p-4 text-gray-900 shadow-2xl dark:border-gray-700 dark:bg-dark dark:text-gray-100"
+            style={{ zIndex: 950, borderTopColor: ORANGE }}
+            role="dialog"
+            aria-label="Nueva versión disponible"
+            data-no-translate
+        >
+            <div className="flex items-start gap-3">
+                <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg text-white"
+                    style={{ backgroundColor: ORANGE }}
+                >
+                    <LuDownload />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <div className="text-base font-extrabold">
+                        {phase === 'downloaded' ? 'Versión nueva lista para instalar' : 'Hay una versión nueva'}
+                    </div>
+                    <div className="text-sm text-gray-600 dark:text-gray-300">
+                        CNCuyo Control {info.version} · tenés la {info.current}
+                    </div>
+                </div>
+                {phase !== 'downloading' && (
+                    <button
+                        type="button"
+                        title="Más tarde"
+                        onClick={() => appUpdate.later()}
+                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700"
+                    >
+                        <LuX />
+                    </button>
+                )}
+            </div>
+
+            {info.notes && phase !== 'downloading' && (
+                <div className="flex flex-col gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setShowNotes(!showNotes)}
+                        className="flex items-center gap-1 self-start text-sm font-semibold"
+                        style={{ color: ORANGE }}
+                    >
+                        {showNotes ? <LuChevronUp /> : <LuChevronDown />}
+                        {showNotes ? 'Ocultar novedades' : 'Ver novedades'}
+                    </button>
+                    {showNotes && <Notes text={info.notes} />}
+                </div>
+            )}
+
+            {phase === 'available' && (
+                <>
+                    <div className="flex gap-2">
+                        <button type="button" className={cx(primary, 'flex-1')} onClick={() => appUpdate.download()}>
+                            <LuDownload /> Descargar e instalar
+                        </button>
+                        <button type="button" className={ghost} onClick={() => appUpdate.later()}>
+                            Más tarde
+                        </button>
+                    </div>
+                    {info.size > 0 && (
+                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                            Descarga de {mb(info.size)}. Tus ajustes se mantienen.
+                        </span>
+                    )}
+                </>
+            )}
+
+            {phase === 'downloading' && (
+                <>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                        <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${update.percent}%`, backgroundColor: ORANGE }}
+                        />
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                        <span className="text-gray-600 dark:text-gray-300">
+                            Descargando… {update.percent}%
+                            {update.total > 0 &&
+                                ` · ${Math.round(update.received / MB)} de ${mb(update.total)}`}
+                        </span>
+                        <button type="button" className={ghost} onClick={() => appUpdate.cancel()}>
+                            Cancelar
+                        </button>
+                    </div>
+                </>
+            )}
+
+            {phase === 'downloaded' && (
+                <>
+                    <span className="text-sm text-gray-600 dark:text-gray-300">
+                        Al instalar se cierra el programa y se abre el instalador
+                        (Windows pide permiso). Tus ajustes se mantienen.
+                    </span>
+                    {jobRunning && (
+                        <span className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                            Hay un trabajo en curso: esperá a que termine para instalar.
+                        </span>
+                    )}
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            className={cx(primary, 'flex-1')}
+                            disabled={jobRunning}
+                            onClick={() => appUpdate.install()}
+                        >
+                            Instalar ahora
+                        </button>
+                        <button type="button" className={ghost} onClick={() => appUpdate.later()}>
+                            Más tarde
+                        </button>
+                    </div>
+                </>
+            )}
+
+            {phase === 'error' && (
+                <>
+                    <span className="rounded-md bg-[#FEF2F2] px-2.5 py-1.5 text-sm text-[#991B1B] dark:bg-[#3b0d0d] dark:text-[#fca5a5]">
+                        No se pudo descargar: {update.error}
+                    </span>
+                    <div className="flex gap-2">
+                        <button type="button" className={cx(primary, 'flex-1')} onClick={() => appUpdate.download()}>
+                            Reintentar
+                        </button>
+                        <button type="button" className={ghost} onClick={() => appUpdate.openPage()}>
+                            Abrir página de descarga
+                        </button>
+                    </div>
+                </>
+            )}
+        </div>,
+        document.body,
+    );
+}
