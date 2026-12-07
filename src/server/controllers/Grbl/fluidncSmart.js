@@ -238,6 +238,52 @@ export const parseSpindleDelays = (lines = []) => {
         .map(({ name, spinup, spindown }) => ({ name, spinup, spindown }));
 };
 
+/**
+ * Motivo por el que la placa no entro a la red, a partir de su registro de
+ * arranque ($SS). Devuelve { ssid, reason, lines } con las lineas del Wi-Fi.
+ */
+export const parseWifiFailure = (lines = []) => {
+    const wifi = lines
+        .map((line) => String(line).replace(/\r$/, '').replace(/^\[MSG:(?:INFO|ERR|WARN|DBG)?:?\s*/i, '').replace(/\]$/, ''))
+        .filter((line) =>
+            /STA|SSID|Connect|authentication|Disconnected|No Net|DHCP|Hostname|WiFi|AP started|minimum security|client failed/i.test(
+                line,
+            ),
+        );
+    // Solo el ultimo intento (desde el ultimo "Connecting to STA SSID")
+    let start = 0;
+    wifi.forEach((line, i) => {
+        if (/Connecting to STA SSID/i.test(line)) {
+            start = i;
+        }
+    });
+    const attempt = wifi.slice(start);
+    const ssidLine = attempt.find((line) => /Connecting to STA SSID/i.test(line));
+    const ssid = ssidLine ? ssidLine.replace(/.*Connecting to STA SSID:\s*/i, '').trim() : '';
+    const has = (re) => attempt.some((line) => re.test(line));
+    let reason = '';
+    if (has(/Connected - IP is/i)) {
+        reason = '';
+    } else if (has(/minimum security/i)) {
+        reason = 'security';
+    } else if (has(/Bad authentication/i)) {
+        reason = 'auth';
+    } else if (has(/\bNo SSID\b/i)) {
+        reason = 'notfound';
+    } else if (has(/Connection failed/i)) {
+        reason = 'failed';
+    } else if (has(/\bNo Net\b|\bDisconnected\b|waiting for DHCP/i)) {
+        reason = 'timeout';
+    } else if (has(/STA SSID is not set/i)) {
+        reason = 'unset';
+    } else if (has(/client failed/i)) {
+        reason = 'start';
+    } else if (ssid) {
+        reason = 'timeout';
+    }
+    return { ssid, reason, lines: attempt.slice(0, 14) };
+};
+
 export class FluidNCSmart {
     host = null;
 
@@ -285,7 +331,9 @@ export class FluidNCSmart {
 
     /** Se llama con cada linea que llega de la placa, antes de procesarla. */
     onLine(line) {
-        const data = parseBoardLine(line);
+        // Lo que devuelve una consulta interna (registro de arranque, configuracion)
+        // es historia: no cambia el estado actual
+        const data = this.capture?.quiet ? null : parseBoardLine(line);
         if (data) {
             const before = JSON.stringify(this.info);
             Object.assign(this.info, data);
@@ -456,6 +504,22 @@ export class FluidNCSmart {
 
     async refreshInfo() {
         await this.query('$I');
+        // No esta en la red elegida: se lee el registro de arranque para saber por que
+        const offline = this.info.mode === 'AP' || (this.info.mode === 'STA' && !this.info.connected && !this.info.connecting);
+        if (offline && this.info.via !== 'wifi') {
+            const { lines, error } = await this.query('$SS', { timeout: 8000, quiet: true });
+            if (!error) {
+                const failure = parseWifiFailure(lines);
+                if (failure.ssid) {
+                    this.info.staSsid = failure.ssid;
+                    this.info.staError = failure.reason;
+                    this.info.wifiLog = failure.lines;
+                }
+            }
+        } else if (this.info.mode === 'STA' && this.info.connected) {
+            this.info.staError = '';
+            this.info.wifiLog = [];
+        }
         this.emitInfo();
     }
 

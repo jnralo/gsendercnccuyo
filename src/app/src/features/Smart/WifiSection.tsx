@@ -95,11 +95,27 @@ export function WifiSection({ compact }: { compact?: boolean }) {
                         : `Configurada para "${info.ssid}" pero no se pudo conectar. Revisá la contraseña o acercá la máquina al router.`}
                 </Notice>
             )}
-            {info.mode === 'AP' && (
+            {info.mode === 'AP' && !(info.staSsid && info.staError) && (
                 <Notice tone="blue">
                     Todavía no está en tu red: la placa armó su propia red "
                     {info.ssid}" (IP {info.ip}). Elegí tu Wi-Fi abajo.
                 </Notice>
+            )}
+            {info.mode === 'AP' && info.staSsid && info.staError && (
+                <Notice tone="amber">
+                    {wifiFailText(info.staSsid, info.staError)} Mientras tanto la placa armó su propia red "
+                    {info.ssid}".
+                </Notice>
+            )}
+            {(info.wifiLog?.length ?? 0) > 0 && !(info.mode === 'STA' && info.connected) && (
+                <details className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs dark:border-gray-700">
+                    <summary className="cursor-pointer text-gray-600 dark:text-gray-300">
+                        Detalle de la placa
+                    </summary>
+                    <pre className="mt-1.5 whitespace-pre-wrap break-all font-mono text-[11px] text-gray-600 dark:text-gray-300">
+                        {info.wifiLog?.join('\n')}
+                    </pre>
+                </details>
             )}
             {(!info.mode || info.mode === 'OFF') && (
                 <Notice>

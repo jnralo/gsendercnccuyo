@@ -22,8 +22,12 @@ export interface SmartInfo {
     connected: boolean;
     /** Arrancando y tratando de entrar a la red */
     connecting?: boolean;
-    /** notfound (no ve la red), failed (no pudo entrar: contraseña), unset */
+    /** Por que no entro: auth, failed, notfound, security, timeout, unset, start */
     staError?: string;
+    /** Red configurada para conectarse (cuando la placa quedo con su red propia) */
+    staSsid?: string;
+    /** Lineas del Wi-Fi del registro de arranque de la placa */
+    wifiLog?: string[];
     via: 'usb' | 'wifi';
     busy: boolean;
 }
@@ -163,10 +167,22 @@ export const forgetBoard = (ip: string) => {
 
 /** Por que la placa no pudo entrar a la red. */
 export const wifiFailText = (ssid: string, reason?: string) => {
-    if (reason === 'notfound') {
-        return `La placa no encuentra la red "${ssid}". Acercá la máquina al router y probá de nuevo.`;
+    switch (reason) {
+        case 'notfound':
+            return `La placa no encuentra la red "${ssid}". Acercá la máquina al router y probá de nuevo.`;
+        case 'auth':
+            return `El router rechazó la contraseña de "${ssid}". Escribila de nuevo: mayúsculas y minúsculas cuentan.`;
+        case 'security':
+            return `El router de "${ssid}" usa una seguridad que la placa no acepta (por ejemplo, solo WPA3). En el router poné la red de 2,4 GHz en WPA2 o WPA2/WPA3.`;
+        case 'timeout':
+            return `La placa encontró "${ssid}" pero el router no le dio conexión a tiempo. Pasa con señal débil o con redes en malla (varios equipos con el mismo nombre): acercá la máquina al router principal y probá de nuevo.`;
+        case 'unset':
+            return 'La placa no tiene ninguna red guardada. Elegí tu Wi-Fi abajo.';
+        case 'failed':
+            return `El router no aceptó la conexión a "${ssid}". Revisá la contraseña; si está bien, revisá en el router que la red de 2,4 GHz esté en WPA2 y sin filtro de MAC.`;
+        default:
+            return `La placa no pudo conectarse a "${ssid}". Revisá la contraseña y probá de nuevo (tiene que ser una red de 2,4 GHz).`;
     }
-    return `La placa no pudo conectarse a "${ssid}". Revisá la contraseña y probá de nuevo (tiene que ser una red de 2,4 GHz).`;
 };
 
 let listening = false;
@@ -191,7 +207,9 @@ export function initSmartListeners() {
         const failed =
             info.mode === 'AP' ||
             (info.mode === 'STA' && !info.connected && !info.connecting && Boolean(info.staError));
-        if (state.wifiTarget && failed) {
+        // En modo red propia el motivo llega despues, con el registro de arranque
+        const explained = info.mode !== 'AP' || Boolean(info.staError);
+        if (state.wifiTarget && failed && explained) {
             const target = state.wifiTarget;
             setSmartState({
                 wifiTarget: null,

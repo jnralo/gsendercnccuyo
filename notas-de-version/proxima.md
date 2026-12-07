@@ -2,3 +2,4 @@
 ## Novedades
 - **Wi-Fi de la placa (Smart / FluidNC):** después de elegir la red, el programa espera a que la placa se reinicie y vuelve a leer su estado. Muestra "Conectándose…" y después la IP. Si no pudo entrar, explica por qué (contraseña o red que no encuentra) en vez de quedarse en "Leyendo el estado del Wi-Fi…".
 - Compatible con FluidNC 4.
+- Si la placa no puede entrar a la red, el programa lee su registro de arranque y muestra el motivo: contraseña rechazada, red que no encuentra, seguridad del router (WPA3) o señal débil o red en malla. También muestra el detalle que dio la placa.
