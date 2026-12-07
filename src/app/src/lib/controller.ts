@@ -115,6 +115,8 @@ export interface ControllerListeners {
     'job:stop': Array<Function>;
     'fluidnc:info': Array<Function>;
     'controller:waiting': Array<Function>;
+    'fluidnc:spindleDelay': Array<Function>;
+    'fluidnc:spindleDelayFixed': Array<Function>;
     'controller:jogBlocked': Array<Function>;
     'fluidnc:wifiScan': Array<Function>;
     'fluidnc:wifiConnect': Array<Function>;
@@ -241,6 +243,8 @@ class Controller {
         'job:stop': [],
         'fluidnc:info': [],
         'controller:waiting': [],
+        'fluidnc:spindleDelay': [],
+        'fluidnc:spindleDelayFixed': [],
         'controller:jogBlocked': [],
         'fluidnc:wifiScan': [],
         'fluidnc:wifiConnect': [],

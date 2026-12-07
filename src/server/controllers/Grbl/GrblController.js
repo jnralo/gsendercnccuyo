@@ -139,6 +139,8 @@ class GrblController {
 	// Ordenes sin confirmar: no se mandan movimientos mientras la placa sigue ocupada
 	ackWatch = new AckWatch();
 
+	smartConsumedOk = false;
+
 	waitingShown = false;
 
 	connectionEventListener = {
@@ -886,6 +888,15 @@ class GrblController {
 				return;
 			}
 
+			// El "ok" de una consulta Smart (FluidNC) no es de ninguna orden manual
+			if (this.smartConsumedOk) {
+				if (this.smartConsumedOk === "loud") {
+					this.emit("serialport:read", res.raw);
+				}
+				this.smartConsumedOk = false;
+				return;
+			}
+
 			const { hold, sent, received } = this.sender.state;
 			if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
 				this.emit("serialport:read", res.raw);
@@ -1153,6 +1164,10 @@ class GrblController {
 		});
 
 		this.runner.on("others", (res) => {
+			// Consultas internas (por ejemplo la configuracion de FluidNC): no van a la consola
+			if (this.smart?.capture?.quiet) {
+				return;
+			}
 			this.emit("serialport:read", res.raw);
 		});
 
@@ -2455,6 +2470,12 @@ class GrblController {
 				const [path] = args;
 				this.smart?.sdShow(String(path || ""));
 			},
+			"fluidnc:spindleDelayCheck": () => {
+				this.smart?.checkSpindleDelay();
+			},
+			"fluidnc:spindleDelayFix": () => {
+				this.smart?.fixSpindleDelay();
+			},
 			"fluidnc:sdUpload": () => {
 				const [files] = args;
 				this.smart?.sdUpload(Array.isArray(files) ? files : []);
@@ -2556,6 +2577,10 @@ class GrblController {
 		}
 	}
 
+	getConfigFile() {
+		return this.fluidncConfigFile || "config.yaml";
+	}
+
 	isParserStateReply() {
 		return Boolean(this.actionMask?.queryParserState?.reply);
 	}
@@ -2605,7 +2630,9 @@ class GrblController {
 		if (this.isClose() || this.smartTransferring) {
 			return;
 		}
-		this.emit("serialport:write", `${echo}\n`, { source: WRITE_SOURCE_CLIENT });
+		if (echo !== false) {
+			this.emit("serialport:write", `${echo}\n`, { source: WRITE_SOURCE_CLIENT });
+		}
 		this.connection.writeImmediate(`${line}\n`);
 	}
 

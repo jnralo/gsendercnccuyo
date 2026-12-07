@@ -13,6 +13,7 @@ import { PendantContextSync, PendantUpdateNotice } from 'app/features/PendantUpd
 import { PendantTaller } from 'app/features/PendantUpdate/Taller';
 import { MachineWaitNotice } from 'app/features/MachineWait';
 import { ControllerNotice } from 'app/features/Connection/ControllerNotice';
+import { SpindleDelayNotice } from 'app/features/Smart/SpindleDelayNotice';
 
 export const Sidebar = () => {
     return (
@@ -37,6 +38,7 @@ export const Sidebar = () => {
             <PendantTaller />
             <MachineWaitNotice />
             <ControllerNotice />
+            <SpindleDelayNotice />
         </div>
     );
 };

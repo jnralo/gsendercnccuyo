@@ -174,6 +174,37 @@ export const parseBoardLine = (line = '') => {
  * Logica Smart de una conexion. `host` es el controlador Grbl, que da acceso a la
  * conexion (write, emit, pausar consultas, puerto en bruto).
  */
+/**
+ * Esperas de la fresadora en la configuracion de FluidNC ($CD): cada seccion de
+ * husillo (Relay, PWM, 10V, Laser...) puede tener spinup_ms y spindown_ms. Mientras
+ * espera, la placa no hace nada mas.
+ */
+export const parseSpindleDelays = (lines = []) => {
+    const spindles = [];
+    let section = null;
+    lines.forEach((raw) => {
+        const line = String(raw).replace(/\r$/, '');
+        const top = line.match(/^([A-Za-z0-9_]+):\s*$/);
+        if (top) {
+            section = { name: top[1], spinup: 0, spindown: 0, found: false };
+            spindles.push(section);
+            return;
+        }
+        if (/^\S/.test(line)) {
+            section = null;
+            return;
+        }
+        const item = line.match(/^ {2}(spinup_ms|spindown_ms):\s*(\d+)/);
+        if (section && item) {
+            section.found = true;
+            section[item[1] === 'spinup_ms' ? 'spinup' : 'spindown'] = Number(item[2]);
+        }
+    });
+    return spindles
+        .filter((sp) => sp.found)
+        .map(({ name, spinup, spindown }) => ({ name, spinup, spindown }));
+};
+
 export class FluidNCSmart {
     host = null;
 
@@ -238,6 +269,10 @@ export class FluidNCSmart {
             if (this.host && this.host.isParserStateReply()) {
                 return;
             }
+            // Este "ok" es de la consulta: no confirma ninguna orden manual
+            if (this.host) {
+                this.host.smartConsumedOk = this.capture.quiet ? 'quiet' : 'loud';
+            }
             this.capture.finish(null);
             return;
         }
@@ -266,6 +301,8 @@ export class FluidNCSmart {
                 this.refreshInfo();
             }
         }, 2500);
+        // Esperas de la fresadora configuradas en la placa
+        setTimeout(() => this.checkSpindleDelay(), 5000);
     }
 
     emitInfoSoon() {
@@ -306,7 +343,7 @@ export class FluidNCSmart {
     }
 
     /** Manda un comando y junta la respuesta hasta el ok. */
-    async exec(command, { timeout = 8000, echo } = {}) {
+    async exec(command, { timeout = 8000, echo, quiet = false } = {}) {
         if (!this.host || !this.host.isOpen()) {
             return { lines: [], error: 'La máquina no está conectada.' };
         }
@@ -315,6 +352,7 @@ export class FluidNCSmart {
         try {
             return await new Promise((resolve) => {
                 const capture = {
+                    quiet,
                     lines: [],
                     finish: (error) => {
                         clearTimeout(timer);
@@ -329,7 +367,7 @@ export class FluidNCSmart {
                     timeout,
                 );
                 this.capture = capture;
-                this.host.writeLine(command, echo === undefined ? command : echo);
+                this.host.writeLine(command, quiet ? false : echo === undefined ? command : echo);
             });
         } finally {
             if (this.host) {
@@ -404,6 +442,76 @@ export class FluidNCSmart {
         this.setBusy(false);
         // Reinicia la placa para que use la red nueva
         this.host?.writeLine('$Bye', '$Bye');
+    }
+
+    /** Lee la configuracion y avisa si la fresadora tiene esperas de mas de medio segundo. */
+    async checkSpindleDelay() {
+        if (!this.host || !this.host.isOpen() || !this.host.isIdle()) {
+            return [];
+        }
+        const { lines, error } = await this.query('$CD', { timeout: 10000, quiet: true });
+        if (error) {
+            return [];
+        }
+        const spindles = parseSpindleDelays(lines).filter(
+            (sp) => sp.spinup >= 500 || sp.spindown >= 500,
+        );
+        if (spindles.length > 0) {
+            this.host?.emit('fluidnc:spindleDelay', { spindles });
+        }
+        return spindles;
+    }
+
+    /**
+     * Saca las esperas de la placa y las guarda en su configuracion. El programa
+     * pasa a esperar solo al encender la fresadora dentro de un trabajo.
+     */
+    async fixSpindleDelay() {
+        const event = 'fluidnc:spindleDelayFixed';
+        if (!this.ensureIdle(event)) {
+            return;
+        }
+        this.setBusy(true);
+        try {
+            const before = await this.query('$CD', { timeout: 10000, quiet: true });
+            const spindles = parseSpindleDelays(before.lines).filter(
+                (sp) => sp.spinup > 0 || sp.spindown > 0,
+            );
+            if (before.error || spindles.length === 0) {
+                this.host?.emit(event, { error: before.error || null, spinup: 0, changed: false });
+                return;
+            }
+            for (const sp of spindles) {
+                for (const item of ['spinup_ms', 'spindown_ms']) {
+                    // eslint-disable-next-line no-await-in-loop
+                    const { error } = await this.query(`$/${sp.name}/${item}=0`);
+                    if (error) {
+                        this.host?.emit(event, { error });
+                        return;
+                    }
+                }
+            }
+            const file = this.host.getConfigFile();
+            const saved = await this.query(`$CD=${file}`, { timeout: 15000 });
+            if (saved.error) {
+                this.host?.emit(event, { error: saved.error });
+                return;
+            }
+            const after = await this.query('$CD', { timeout: 10000, quiet: true });
+            const still = parseSpindleDelays(after.lines).filter((sp) => sp.spinup > 0 || sp.spindown > 0);
+            if (still.length > 0) {
+                this.host?.emit(event, { error: 'La placa no aceptó el cambio. Probá de nuevo o reiniciala.' });
+                return;
+            }
+            this.host?.emit(event, {
+                changed: true,
+                spinup: Math.max(...spindles.map((sp) => sp.spinup)),
+                spindown: Math.max(...spindles.map((sp) => sp.spindown)),
+                file,
+            });
+        } finally {
+            this.setBusy(false);
+        }
     }
 
     async sdList() {
