@@ -2,7 +2,7 @@
 // updater.js) consulta GitHub Releases y manda los avisos; aca se muestra la
 // tarjeta para descargar e instalar.
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import cx from 'classnames';
@@ -146,7 +146,94 @@ export const appUpdate = {
     later() {
         setState({ hidden: true });
     },
+    /** Vuelve a mostrar la tarjeta (desde el aviso de la barra superior). */
+    show() {
+        setState({ hidden: false });
+    },
 };
+
+/**
+ * Aviso chico en la barra superior, entre el candado y Consola: queda a la vista
+ * mientras haya una version nueva, aunque se cierre la tarjeta. Se achica segun el
+ * lugar libre para no tapar el candado: texto completo, "Actualizar" o solo el
+ * asterisco; si no entra ni eso, se muestra debajo de la barra.
+ */
+type ChipSize = 'full' | 'short' | 'icon' | 'below';
+const CHIP_WIDTH: Record<Exclude<ChipSize, 'below'>, number> = { full: 270, short: 125, icon: 36 };
+
+export function AppUpdateChip() {
+    const update = useUpdateState();
+    const ref = useRef<HTMLButtonElement | null>(null);
+    const [size, setSize] = useState<ChipSize>('short');
+    const visible = Boolean(update.info);
+
+    useEffect(() => {
+        if (!visible) {
+            return undefined;
+        }
+        const measure = () => {
+            const lock = document.querySelector('[data-cncuyo="unlock-anchor"]');
+            const group = document.querySelector('[data-tour="quick-settings"]');
+            if (!lock || !group) {
+                setSize('short');
+                return;
+            }
+            // Borde izquierdo que tendrian los botones sin el aviso
+            const own = ref.current && ref.current.parentElement === group ? ref.current.offsetWidth + 4 : 0;
+            const free = group.getBoundingClientRect().left + own - lock.getBoundingClientRect().right - 12;
+            const next: ChipSize =
+                free >= CHIP_WIDTH.full ? 'full' : free >= CHIP_WIDTH.short ? 'short' : free >= CHIP_WIDTH.icon ? 'icon' : 'below';
+            setSize((prev) => (prev === next ? prev : next));
+        };
+        measure();
+        const timer = setInterval(measure, 1500);
+        window.addEventListener('resize', measure);
+        return () => {
+            clearInterval(timer);
+            window.removeEventListener('resize', measure);
+        };
+    }, [visible]);
+
+    if (!update.info) {
+        return null;
+    }
+    const full =
+        update.phase === 'downloading'
+            ? `Descargando actualización ${update.percent}%`
+            : update.phase === 'downloaded'
+              ? 'Actualización lista para instalar'
+              : 'Nueva actualización disponible';
+    const short = update.phase === 'downloading' ? `${update.percent}%` : update.phase === 'downloaded' ? 'Instalar' : 'Actualizar';
+    const label = size === 'full' || size === 'below' ? full : size === 'short' ? short : '';
+    const button = (
+        <button
+            ref={ref}
+            type="button"
+            onClick={() => (update.hidden ? appUpdate.show() : appUpdate.later())}
+            title={`${full}: CNCuyo Control ${update.info.version}. Tocá para ver.`}
+            className={cx(
+                'h-8 flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#F47B20] bg-[#FFF4EB] px-3 text-sm font-bold text-[#C2410C] shadow-sm hover:bg-[#FFE4CC] dark:bg-orange-950 dark:text-orange-300 dark:hover:bg-orange-900',
+                { 'w-8 px-0': size === 'icon', 'pointer-events-auto shadow-lg': size === 'below' },
+            )}
+            data-no-translate
+        >
+            <span className={cx('text-base leading-none', { 'animate-pulse': size === 'icon' })} style={{ color: ORANGE }}>
+                ✱
+            </span>
+            {label && <span className="whitespace-nowrap">{label}</span>}
+        </button>
+    );
+    if (size === 'below') {
+        // Sin lugar en la barra: debajo, alineado con los botones
+        return createPortal(
+            <div className="pointer-events-none fixed right-48 top-14 max-xl:top-12" style={{ zIndex: 940 }}>
+                {button}
+            </div>,
+            document.body,
+        );
+    }
+    return button;
+}
 
 /** Notas de la version en texto simple: titulos y vinetas. */
 function Notes({ text }: { text: string }) {
