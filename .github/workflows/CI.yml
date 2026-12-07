@@ -78,13 +78,38 @@ jobs:
           compression-level: 0 # el .exe ya esta comprimido
           retention-days: 14
       # Version publica: los programas instalados la ven y avisan (electron-app/updater.js)
+      # latest.json: lo que leen los programas instalados para saber si hay version
+      # nueva sin usar la API de GitHub (tiene limite de consultas por conexion)
+      - name: Release manifest (latest.json)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          EXE=$(ls releases/windows/*.exe | head -1)
+          node -e "
+            const fs = require('fs'); const crypto = require('crypto'); const path = require('path');
+            const exe = process.argv[1]; const data = fs.readFileSync(exe);
+            const version = require('./package.json').version;
+            const name = path.basename(exe);
+            const repo = 'https://github.com/${{ github.repository }}';
+            fs.writeFileSync('releases/windows/latest.json', JSON.stringify({
+              version, tag: '${{ github.ref_name }}',
+              notes: fs.readFileSync('release-body.md', 'utf8'),
+              publishedAt: new Date().toISOString(),
+              pageUrl: repo + '/releases/tag/${{ github.ref_name }}',
+              asset: { name, size: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex'),
+                       url: repo + '/releases/download/${{ github.ref_name }}/' + encodeURIComponent(name) },
+            }, null, 2));
+          " "$EXE"
+          cat releases/windows/latest.json | head -20
       - name: Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           name: CNCuyo Control ${{ github.ref_name }}
           body_path: release-body.md
-          files: releases/windows/*.exe
+          files: |
+            releases/windows/*.exe
+            releases/windows/latest.json
           prerelease: false
           draft: false
           make_latest: true

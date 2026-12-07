@@ -23,6 +23,9 @@ export const REPO_OWNER = 'jnralo';
 export const REPO_NAME = 'gsendercnccuyo';
 const API_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 const RELEASES_PAGE = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+// Archivo que publica CI con cada version: no pasa por la API de GitHub, que limita
+// las consultas sin cuenta por conexion (muchas conexiones comparten la misma IP)
+const MANIFEST_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download/latest.json`;
 
 const FIRST_CHECK_MS = 15 * 1000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -55,6 +58,27 @@ export const pickInstaller = (assets = []) =>
     null;
 
 /** Pasa la respuesta de GitHub a los datos que usa la pantalla. */
+/** latest.json (lo genera CI al publicar) -> los mismos datos que parseRelease. */
+export const parseManifest = (manifest, currentVersion) => {
+    if (!manifest || !manifest.version || !manifest.asset || !manifest.asset.url) {
+        return null;
+    }
+    if (compareVersions(manifest.version, currentVersion) <= 0) {
+        return null;
+    }
+    return {
+        current: currentVersion,
+        version: String(manifest.version).replace(/^v/i, ''),
+        notes: String(manifest.notes || ''),
+        publishedAt: manifest.publishedAt || '',
+        pageUrl: manifest.pageUrl || RELEASES_PAGE,
+        assetName: manifest.asset.name,
+        assetUrl: manifest.asset.url,
+        size: Number(manifest.asset.size) || 0,
+        sha256: String(manifest.asset.sha256 || '').toLowerCase(),
+    };
+};
+
 export const parseRelease = (release, currentVersion) => {
     if (!release || release.draft || release.prerelease) {
         return null;
@@ -87,6 +111,7 @@ export function createUpdater({
     log,
     currentVersion,
     apiUrl = process.env.CNCUYO_UPDATE_API || API_URL,
+    manifestUrl = process.env.CNCUYO_UPDATE_MANIFEST || MANIFEST_URL,
     downloadDir,
 }) {
     let latest = null;
@@ -109,8 +134,22 @@ export function createUpdater({
         return rest;
     };
 
-    /** Consulta GitHub. Devuelve los datos si hay una version mas nueva. */
-    const check = async ({ notify = true } = {}) => {
+    /** latest.json de la ultima version; undefined si esa version no lo tiene. */
+    const fromManifest = async () => {
+        const response = await net.fetch(manifestUrl, {
+            headers: { 'User-Agent': `CNCuyo-Control/${currentVersion}` },
+            cache: 'no-store',
+        });
+        if (response.status === 404) {
+            return undefined;
+        }
+        if (!response.ok) {
+            throw new Error(`GitHub respondió ${response.status}`);
+        }
+        return parseManifest(await response.json(), currentVersion);
+    };
+
+    const fromApi = async () => {
         const response = await net.fetch(apiUrl, {
             headers: {
                 Accept: 'application/vnd.github+json',
@@ -125,7 +164,20 @@ export function createUpdater({
         if (!response.ok) {
             throw new Error(`GitHub respondió ${response.status}`);
         }
-        const info = parseRelease(await response.json(), currentVersion);
+        return parseRelease(await response.json(), currentVersion);
+    };
+
+    /** Consulta GitHub. Devuelve los datos si hay una version mas nueva. */
+    const check = async ({ notify = true } = {}) => {
+        let info;
+        try {
+            info = await fromManifest();
+        } catch (err) {
+            log.info(`No se pudo leer latest.json: ${err.message || err}`);
+        }
+        if (info === undefined) {
+            info = await fromApi();
+        }
         if (info && (!latest || latest.version !== info.version)) {
             downloadedFile = null;
         }
@@ -135,6 +187,23 @@ export function createUpdater({
             send('cncuyo:update-available', publicInfo(info));
         }
         return info;
+    };
+
+    /** Para el pedido manual: si falla, distingue "sin internet" de "sin novedades". */
+    const manualCheck = async () => {
+        try {
+            const info = await check({ notify: false });
+            return { current: currentVersion, latest: publicInfo(info) };
+        } catch (err) {
+            const message = String(err?.message || err);
+            const offline =
+                (typeof net.isOnline === 'function' && !net.isOnline()) ||
+                /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK_CHANGED|ERR_ADDRESS_UNREACHABLE|ERR_CONNECTION_(REFUSED|TIMED_OUT|RESET|CLOSED)|ERR_TIMED_OUT/.test(
+                    message,
+                );
+            log.info(`No se pudo buscar actualizaciones: ${message}`);
+            return { current: currentVersion, latest: null, error: offline ? 'offline' : 'server' };
+        }
     };
 
     const quietCheck = () =>
@@ -249,10 +318,7 @@ export function createUpdater({
     };
 
     const register = () => {
-        ipcMain.handle('cncuyo:update-check', async () => {
-            const info = await check({ notify: false });
-            return { current: currentVersion, latest: publicInfo(info) };
-        });
+        ipcMain.handle('cncuyo:update-check', () => manualCheck());
         ipcMain.handle('cncuyo:update-download', () => {
             download().catch((err) => {
                 send('cncuyo:update-error', {

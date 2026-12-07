@@ -108,7 +108,7 @@ const mb = (bytes: number) => `${Math.round(bytes / MB)} MB`;
 export const appUpdate = {
     isAvailable: () => Boolean(ipc()),
     /** Consulta a pedido del usuario. */
-    async checkNow(): Promise<{ current: string; latest: UpdateInfo | null }> {
+    async checkNow(): Promise<{ current: string; latest: UpdateInfo | null; error?: 'offline' | 'server' }> {
         const renderer = ipc();
         if (!renderer) {
             throw new Error('Solo en el programa instalado');

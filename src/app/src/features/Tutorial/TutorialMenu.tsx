@@ -33,7 +33,11 @@ export function TutorialMenu({ buttonClass }: { buttonClass: string }) {
         setChecking(true);
         try {
             const result = await appUpdate.checkNow();
-            if (!result.latest) {
+            if (result.error === 'offline') {
+                toast.error('No hay conexión a internet. Revisala y probá de nuevo.', {
+                    position: 'bottom-right',
+                });
+            } else if (!result.latest) {
                 // Version de prueba (1.6.7-N): se muestra como se ve el aviso, sin descargar
                 if (/-\d+$/.test(String(result.current || ''))) {
                     appUpdate.preview(result.current);
@@ -42,7 +46,7 @@ export function TutorialMenu({ buttonClass }: { buttonClass: string }) {
                         { position: 'bottom-right' },
                     );
                 } else {
-                    toast.success(`Ya tenés la última versión (${result.current}).`, {
+                    toast.success(`No hay actualizaciones nuevas: tenés la última versión (${result.current}).`, {
                         position: 'bottom-right',
                     });
                 }
