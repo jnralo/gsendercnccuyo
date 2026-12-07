@@ -31,14 +31,25 @@ runs:
     - name: Install dependencies and lint
       shell: bash
       run: |
-        yarn install
+        # A veces el registro de npm contesta 404 o se corta un momento: se reintenta
+        for i in 1 2 3; do
+          yarn install --network-timeout 600000 && break
+          if [ "$i" = 3 ]; then exit 1; fi
+          echo "yarn install fallo, reintento en 30 s ($i/3)"
+          sleep 30
+        done
         yarn lint
 
     - name: Sync package and install src deps
       shell: bash
       run: |
         npm run package-sync
-        yarn --cwd src install --production --ignore-scripts --non-interactive
+        for i in 1 2 3; do
+          yarn --cwd src install --production --ignore-scripts --non-interactive --network-timeout 600000 && break
+          if [ "$i" = 3 ]; then exit 1; fi
+          echo "yarn install (src) fallo, reintento en 30 s ($i/3)"
+          sleep 30
+        done
 
     - name: Prebuild (tag)
       if: github.ref_type == 'tag'
