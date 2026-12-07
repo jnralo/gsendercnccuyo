@@ -37,6 +37,12 @@ export function TutorialMenu({ buttonClass }: { buttonClass: string }) {
                 toast.error('No hay conexión a internet. Revisala y probá de nuevo.', {
                     position: 'bottom-right',
                 });
+            } else if (result.error === 'server') {
+                // Hay internet pero GitHub no contesto: no se puede saber si hay version nueva
+                toast.info(
+                    'Tenés internet, pero el servidor de actualizaciones no respondió. Probá de nuevo en unos minutos.',
+                    { position: 'bottom-right' },
+                );
             } else if (!result.latest) {
                 // Version de prueba (1.6.7-N): se muestra como se ve el aviso, sin descargar
                 if (/-\d+$/.test(String(result.current || ''))) {
