@@ -11,6 +11,8 @@ import { LuChevronDown, LuChevronUp, LuDownload, LuX } from 'react-icons/lu';
 import { RootState } from 'app/store/redux';
 import { WORKFLOW_STATE_PAUSED, WORKFLOW_STATE_RUNNING } from 'app/constants';
 
+import { noticeRoot } from './noticeRoot';
+
 const ORANGE = '#F47B20';
 
 export interface UpdateInfo {
@@ -197,8 +199,8 @@ export function AppUpdateNotice() {
 
     return createPortal(
         <div
-            className="fixed bottom-4 left-20 flex w-[380px] flex-col gap-2.5 rounded-xl border border-gray-200 border-t-4 bg-white p-4 text-gray-900 shadow-2xl dark:border-gray-700 dark:bg-dark dark:text-gray-100"
-            style={{ zIndex: 950, borderTopColor: ORANGE }}
+            className="pointer-events-auto flex w-[380px] flex-col gap-2.5 rounded-xl border border-gray-200 border-t-4 bg-white p-4 text-gray-900 shadow-2xl dark:border-gray-700 dark:bg-dark dark:text-gray-100"
+            style={{ borderTopColor: ORANGE }}
             role="dialog"
             aria-label="Nueva versión disponible"
             data-no-translate
@@ -327,6 +329,6 @@ export function AppUpdateNotice() {
                 </>
             )}
         </div>,
-        document.body,
+        noticeRoot(),
     );
 }

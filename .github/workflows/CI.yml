@@ -47,6 +47,18 @@ jobs:
           else
             echo "CNCuyo Control $VERSION" > release-body.md
           fi
+      # esptool graba el firmware del pendant CNC Cuyo desde el programa
+      - name: Get esptool
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/espressif/esptool/releases/download/v4.9.0/esptool-v4.9.0-windows-amd64.zip -OutFile esptool.zip
+          $hash = (Get-FileHash esptool.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne '8e66e686341eddf8c56f4df77288098680c6251e6d98750992798a5f4e87354b') { throw "esptool.zip no coincide: $hash" }
+          Expand-Archive esptool.zip -DestinationPath esptool-tmp -Force
+          New-Item -ItemType Directory -Force electron-build/esptool | Out-Null
+          Copy-Item esptool-tmp/esptool-windows-amd64/esptool.exe, esptool-tmp/esptool-windows-amd64/LICENSE electron-build/esptool/
+          Remove-Item -Recurse -Force esptool.zip, esptool-tmp
+          Get-ChildItem electron-build/esptool
       - name: Setup and build
         uses: ./.github/actions/setup-build
       - name: Build Windows binaries

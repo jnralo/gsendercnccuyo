@@ -50,6 +50,8 @@ import { parseAndReturnGCode } from './electron-app/RecentFiles';
 import { asyncCallWithTimeout } from './electron-app/AsyncTimeout';
 import { getGRBLLog } from './electron-app/grblLogs';
 import { createUpdater } from './electron-app/updater';
+import { createPendantManager } from './electron-app/pendant';
+import { SerialPort } from 'serialport';
 
 // Hot reload in development
 if (process.env.NODE_ENV === 'development') {
@@ -414,6 +416,25 @@ const main = () => {
                 (app.isPackaged || process.env.CNCUYO_UPDATE_TEST)
             ) {
                 updater.start();
+            }
+
+            // Pendant CNC Cuyo: aviso y grabado de versiones nuevas del firmware
+            const pendant = createPendantManager({
+                SerialPort,
+                ipcMain,
+                log,
+                getWindow: () => windowManager?.getWindow(),
+                fetchImpl: (url, options) => net.fetch(url, options),
+                esptoolPath: app.isPackaged
+                    ? path.join(process.resourcesPath, 'esptool', 'esptool.exe')
+                    : process.env.CNCUYO_ESPTOOL || '',
+            });
+            pendant.register();
+            if (
+                process.platform === 'win32' &&
+                (app.isPackaged || process.env.CNCUYO_PENDANT_TEST)
+            ) {
+                pendant.start();
             }
 
             ipcMain.handle('copy-to-clipboard', (_channel, text) => {

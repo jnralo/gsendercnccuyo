@@ -126,6 +126,13 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "electron-build/esptool",
+        "to": "esptool",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "directories": {

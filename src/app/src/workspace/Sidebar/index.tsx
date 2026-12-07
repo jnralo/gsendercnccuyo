@@ -9,6 +9,8 @@ import { TourHost } from 'app/features/Tutorial/TourHost';
 import { ConsoleDock } from 'app/features/ConsoleDock';
 import { SmartHost } from 'app/features/Smart/SmartViews';
 import { AppUpdateNotice } from 'app/features/AppUpdate';
+import { PendantContextSync, PendantUpdateNotice } from 'app/features/PendantUpdate';
+import { PendantTaller } from 'app/features/PendantUpdate/Taller';
 
 export const Sidebar = () => {
     return (
@@ -28,6 +30,9 @@ export const Sidebar = () => {
             <ConsoleDock />
             <SmartHost />
             <AppUpdateNotice />
+            <PendantUpdateNotice />
+            <PendantContextSync />
+            <PendantTaller />
         </div>
     );
 };

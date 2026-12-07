@@ -47,6 +47,7 @@ import UF2Flasher from '../../lib/Firmware/Flashing/UF2Flasher';
 import delay from '../../lib/delay';
 import Connection from '../../lib/Connection';
 import { scanFluidNC } from '../../lib/fluidncNet';
+import { isPendantPort, waitUntilFree } from '../../lib/pendantRegistry';
 import { VISUALIZER_SECONDARY } from '../../../app/src/constants';
 
 const log = logger('service:cncengine');
@@ -372,6 +373,8 @@ class CNCEngine {
                 SerialPort.list()
                     .then(ports => {
                         ports = ports.concat(ensureArray(config.get('ports', [])));
+                        // El pendant CNC Cuyo tambien es USB, pero no es una maquina
+                        ports = ports.filter((port) => !isPendantPort(port.path));
 
                         const controllers = store.get('controllers', {});
                         const portsInUse =
@@ -461,10 +464,15 @@ class CNCEngine {
             });
 
             // Open serial port
-            socket.on('open', (port, options, callback) => {
+            socket.on('open', async (port, options, callback) => {
                 const engine = this;
 
                 log.debug(`socket.open("${port}", ${JSON.stringify(options)}): id=${socket.id}`);
+
+                // Si el programa esta revisando ese puerto por un pendant, se espera a que lo suelte
+                if (!(await waitUntilFree(port, 6000))) {
+                    log.warn(`El puerto ${port} sigue ocupado revisando un pendant`);
+                }
 
                 // Remove old listeners from the existing connection before potentially replacing it
                 if (this.connection) {
