@@ -1148,6 +1148,11 @@ class GrblController {
 			// Se reinicio: las ordenes que estaban sin confirmar ya no van a contestar
 			this.ackWatch.clear();
 
+			// FluidNC: despues de reiniciarse (por ejemplo al cambiar el Wi-Fi) se relee su estado
+			if (this.isFluidNC) {
+				this.smart?.onRestart();
+			}
+
 			// Set ready flag to true when a startup message has arrived
 			this.ready = true;
 

@@ -20,6 +20,10 @@ export interface SmartInfo {
     ssid: string;
     ip: string;
     connected: boolean;
+    /** Arrancando y tratando de entrar a la red */
+    connecting?: boolean;
+    /** notfound (no ve la red), failed (no pudo entrar: contraseña), unset */
+    staError?: string;
     via: 'usb' | 'wifi';
     busy: boolean;
 }
@@ -157,6 +161,14 @@ export const forgetBoard = (ip: string) => {
 
 // --- Eventos del servidor ----------------------------------------------------
 
+/** Por que la placa no pudo entrar a la red. */
+export const wifiFailText = (ssid: string, reason?: string) => {
+    if (reason === 'notfound') {
+        return `La placa no encuentra la red "${ssid}". Acercá la máquina al router y probá de nuevo.`;
+    }
+    return `La placa no pudo conectarse a "${ssid}". Revisá la contraseña y probá de nuevo (tiene que ser una red de 2,4 GHz).`;
+};
+
 let listening = false;
 const uploadTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -173,6 +185,17 @@ export function initSmartListeners() {
             setSmartState({
                 wifiTarget: null,
                 wifiNotice: { kind: 'ok', text: `Listo: la placa quedó conectada a "${info.ssid}" (IP ${info.ip}).` },
+            });
+        }
+        // No pudo entrar a la red elegida: la placa armo su propia red o quedo sin conexion
+        const failed =
+            info.mode === 'AP' ||
+            (info.mode === 'STA' && !info.connected && !info.connecting && Boolean(info.staError));
+        if (state.wifiTarget && failed) {
+            const target = state.wifiTarget;
+            setSmartState({
+                wifiTarget: null,
+                wifiNotice: { kind: 'error', text: wifiFailText(target, info.staError) },
             });
         }
         if (info.mode === 'STA' && info.connected && info.ip) {

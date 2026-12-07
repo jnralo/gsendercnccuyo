@@ -151,12 +151,45 @@ export const parseBoardLine = (line = '') => {
         info.ssid = station[2];
         info.ip = station[4];
         info.connected = station[1] === 'AP' ? true : /^connected$/i.test(station[3] || '');
+        info.connecting = false;
     }
     const connected = text.match(/Connected - IP is ([\d.]+)/i);
     if (connected) {
         info.mode = 'STA';
         info.ip = connected[1];
         info.connected = true;
+        info.connecting = false;
+        info.staError = '';
+    }
+    // Mensajes del arranque de la placa (FluidNC v3 y v4)
+    const connecting = text.match(/Connecting to STA SSID:\s*(.+?)\]?\s*$/i);
+    if (connecting) {
+        info.mode = 'STA';
+        info.ssid = connecting[1];
+        info.ip = '';
+        info.connected = false;
+        info.connecting = true;
+        info.staError = '';
+    }
+    if (/\bNo SSID\b/i.test(text)) {
+        info.connecting = false;
+        info.staError = 'notfound';
+    }
+    if (/Connection failed/i.test(text)) {
+        info.connecting = false;
+        info.staError = 'failed';
+    }
+    if (/STA SSID is not set/i.test(text)) {
+        info.connecting = false;
+        info.staError = 'unset';
+    }
+    const ap = text.match(/AP SSID (\S+) IP ([\d.]+)/i);
+    if (ap) {
+        info.mode = 'AP';
+        info.ssid = ap[1];
+        info.ip = ap[2];
+        info.connected = true;
+        info.connecting = false;
     }
     if (/No Wifi|WiFi Off|WiFi is disabled/i.test(text)) {
         info.mode = 'OFF';
@@ -222,10 +255,14 @@ export class FluidNCSmart {
         ssid: '',
         ip: '',
         connected: false,
+        connecting: false,
+        staError: '',
         via: 'usb',
     };
 
     infoTimer = null;
+
+    restartTimer = null;
 
     constructor(host) {
         this.host = host;
@@ -234,6 +271,9 @@ export class FluidNCSmart {
     destroy() {
         if (this.infoTimer) {
             clearTimeout(this.infoTimer);
+        }
+        if (this.restartTimer) {
+            clearTimeout(this.restartTimer);
         }
         if (this.capture) {
             this.capture.finish('La conexión se cerró.');
@@ -395,6 +435,25 @@ export class FluidNCSmart {
         return true;
     }
 
+    /**
+     * La placa se reinicio (saludo de arranque). Cuando saluda ya termino de
+     * conectarse al Wi-Fi, asi que se vuelve a leer su estado.
+     */
+    onRestart() {
+        if (!this.info.detected) {
+            return;
+        }
+        if (this.restartTimer) {
+            clearTimeout(this.restartTimer);
+        }
+        this.restartTimer = setTimeout(() => {
+            this.restartTimer = null;
+            if (this.host && this.host.isOpen()) {
+                this.refreshInfo();
+            }
+        }, 1500);
+    }
+
     async refreshInfo() {
         await this.query('$I');
         this.emitInfo();
@@ -438,10 +497,17 @@ export class FluidNCSmart {
             }
         }
         this.host?.emit('fluidnc:wifiConnect', { ssid, restarting: true });
-        this.info = { ...this.info, mode: '', ip: '', connected: false, ssid };
+        this.info = { ...this.info, mode: 'STA', ip: '', connected: false, connecting: true, staError: '', ssid };
+        this.emitInfo();
         this.setBusy(false);
         // Reinicia la placa para que use la red nueva
         this.host?.writeLine('$Bye', '$Bye');
+        // Si no llega el saludo de arranque, se pregunta igual el estado
+        setTimeout(() => {
+            if (this.host && this.host.isOpen() && !(this.info.mode === 'STA' && this.info.connected)) {
+                this.refreshInfo();
+            }
+        }, 30000);
     }
 
     /** Lee la configuracion y avisa si la fresadora tiene esperas de mas de medio segundo. */

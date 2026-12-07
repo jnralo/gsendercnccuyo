@@ -3,7 +3,7 @@ import cx from 'classnames';
 import { LuEye, LuEyeOff, LuLock, LuRefreshCw } from 'react-icons/lu';
 
 import { useMachineConnection } from './hooks';
-import { smartActions, useSmartState } from './store';
+import { smartActions, useSmartState, wifiFailText } from './store';
 import { Chip, Notice, SignalBars, SmartButton, Spinner } from './ui';
 
 let autoScannedFor = '';
@@ -26,6 +26,20 @@ export function WifiSection({ compact }: { compact?: boolean }) {
             smartActions.wifiScan();
         }
     }, [ready, port]);
+
+    // Si el estado del Wi-Fi no llega (o la placa sigue arrancando), se vuelve a preguntar
+    const unknown = ready && (!info?.mode || Boolean(info?.connecting));
+    useEffect(() => {
+        if (!unknown) {
+            return undefined;
+        }
+        const timer = setInterval(() => {
+            if (!smart.wifiScanning && !busy) {
+                smartActions.refreshInfo();
+            }
+        }, 8000);
+        return () => clearInterval(timer);
+    }, [unknown, busy, smart.wifiScanning]);
 
     if (!isConnected) {
         return (
@@ -69,10 +83,16 @@ export function WifiSection({ compact }: { compact?: boolean }) {
                     )}
                 </div>
             )}
-            {info.mode === 'STA' && !info.connected && info.ssid && (
+            {info.mode === 'STA' && !info.connected && info.connecting && (
+                <Notice tone="blue">
+                    Conectándose a "{info.ssid}"… La placa se está reiniciando; tarda unos segundos.
+                </Notice>
+            )}
+            {info.mode === 'STA' && !info.connected && !info.connecting && info.ssid && (
                 <Notice tone="amber">
-                    Configurada para "{info.ssid}" pero no se pudo conectar.
-                    Revisá la contraseña o acercá la máquina al router.
+                    {info.staError
+                        ? wifiFailText(info.ssid, info.staError)
+                        : `Configurada para "${info.ssid}" pero no se pudo conectar. Revisá la contraseña o acercá la máquina al router.`}
                 </Notice>
             )}
             {info.mode === 'AP' && (
