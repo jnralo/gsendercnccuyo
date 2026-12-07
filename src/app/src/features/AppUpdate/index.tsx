@@ -34,6 +34,8 @@ interface UpdateState {
     total: number;
     error: string;
     hidden: boolean;
+    /** Vista previa en una version de prueba: no descarga nada */
+    preview?: boolean;
 }
 
 let state: UpdateState = {
@@ -149,6 +151,25 @@ export const appUpdate = {
     /** Vuelve a mostrar la tarjeta (desde el aviso de la barra superior). */
     show() {
         setState({ hidden: false });
+    },
+    /** Versiones de prueba: muestra como se ve el aviso, sin descargar nada. */
+    preview(current: string) {
+        setState({
+            info: {
+                current,
+                version: 'nueva (vista previa)',
+                notes: '## Vista previa\n- Así se ve el aviso cuando hay una versión nueva publicada.\n- En esta vista previa no se descarga nada.',
+                publishedAt: '',
+                size: 0,
+                pageUrl: '',
+            },
+            phase: 'available',
+            hidden: false,
+            preview: true,
+        });
+    },
+    closePreview() {
+        setState({ info: null, hidden: true, preview: false });
     },
 };
 
@@ -334,7 +355,12 @@ export function AppUpdateNotice() {
                 </div>
             )}
 
-            {phase === 'available' && (
+            {phase === 'available' && update.preview && (
+                <button type="button" className={primary} onClick={() => appUpdate.closePreview()}>
+                    Cerrar vista previa
+                </button>
+            )}
+            {phase === 'available' && !update.preview && (
                 <>
                     <div className="flex gap-2">
                         <button type="button" className={cx(primary, 'flex-1')} onClick={() => appUpdate.download()}>

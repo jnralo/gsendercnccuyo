@@ -34,9 +34,18 @@ export function TutorialMenu({ buttonClass }: { buttonClass: string }) {
         try {
             const result = await appUpdate.checkNow();
             if (!result.latest) {
-                toast.success(`Ya tenés la última versión (${result.current}).`, {
-                    position: 'bottom-right',
-                });
+                // Version de prueba (1.6.7-N): se muestra como se ve el aviso, sin descargar
+                if (/-\d+$/.test(String(result.current || ''))) {
+                    appUpdate.preview(result.current);
+                    toast.info(
+                        `Versión de prueba ${result.current}: no hay una publicada más nueva. Te muestro cómo se ve el aviso.`,
+                        { position: 'bottom-right' },
+                    );
+                } else {
+                    toast.success(`Ya tenés la última versión (${result.current}).`, {
+                        position: 'bottom-right',
+                    });
+                }
             }
             setOpen(false);
         } catch (err) {
