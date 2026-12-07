@@ -27,6 +27,21 @@ const t0 = Date.now(); const step = (m) => console.log(`[${((Date.now() - t0) / 
   assert.throws(() => P.decodeArchivos([{ nombre: 'a', direccion: '0x1000', base64: Buffer.from('hola').toString('base64'), sha256: '00' }]), /dañado/);
   step('funciones ok');
 
+  // --- AckWatch: no mandar movimientos mientras la placa no confirma
+  esbuild.buildSync({ entryPoints: [path.join(REPO, 'src/server/lib/AckWatch.js')], bundle: true, platform: 'node', format: 'cjs', outfile: path.join(OUT, 'ackwatch.js'), logLevel: 'error' });
+  const AW = require(path.join(OUT, 'ackwatch.js'));
+  let clock = 0; const aw = new AW.default({ now: () => clock });
+  assert.ok(AW.isJogLine('$J=G21G91X10F1000') && !AW.isJogLine('M3 S1000'));
+  aw.sent('M3 S1000'); clock = 100; assert.equal(aw.busy(150), null, 'recien mandada: no bloquea');
+  clock = 400; assert.deepEqual(aw.busy(150), { line: 'M3 S1000', ms: 400 });
+  aw.sent('$J=G21G91X10F1000'); aw.stopJog();
+  let a = aw.acked(); assert.equal(a.line, 'M3 S1000'); assert.equal(a.ms, 400); assert.equal(a.cancel, false);
+  a = aw.acked(); assert.equal(a.cancel, true, 'el movimiento que arranca tarde se frena'); assert.equal(aw.cancelJog, false);
+  aw.sent('$J=G21G91X1F1000'); clock = 5000; assert.equal(aw.busy(150), null, 'un movimiento pendiente no bloquea a otro');
+  aw.clear(); assert.equal(aw.size(), 0);
+  assert.ok(AW.isLongCommand('$H') && AW.isLongCommand('G4 P5') && !AW.isLongCommand('M3 S1000'));
+  step('AckWatch ok');
+
   // --- Dispositivos
   const maquina = Fake.add({ path: 'COM3', kind: 'maquina' });
   const pendant = Fake.add({ path: 'COM4', kind: 'pendant', placa: 'cyd28', version: '2.3.3-cnccuyo14', mac: 'A4:CF:12:34:56:78', clave: null, bootMs: 600 });
@@ -38,7 +53,14 @@ const t0 = Date.now(); const step = (m) => console.log(`[${((Date.now() - t0) / 
   assert.equal(maquina.junkAtWrongBaud || 0, 0, 'a la maquina no se le manda nada a 1M');
   const pr = await P.probePort(Fake, 'COM4'); assert.equal(pr.tipo, 'pendant'); assert.equal(pr.id.clave, false);
   assert.deepEqual(await P.probePort(Fake, 'COM5', { quick: true }), { tipo: 'desconocido' });
-  step('probePort ok (maquina / pendant con arranque lento / desconocido)');
+  // Arduino con GRBL: se reinicia al abrir; se lo reconoce por el saludo y no recibe nada a 1M
+  const uno = Fake.add({ path: 'COM6', kind: 'arduino' });
+  let tUno = Date.now();
+  assert.deepEqual(await P.probePort(Fake, 'COM6'), { tipo: 'maquina' });
+  assert.equal(uno.resets, 1, 'una sola apertura'); assert.equal(uno.junkAtWrongBaud || 0, 0, 'nada a 1M');
+  assert.ok(Date.now() - tUno < 2500, 'tarda poco');
+  Fake.devices.delete('COM6');
+  step('probePort ok (maquina / arduino que se reinicia / pendant con arranque lento / desconocido)');
 
   // --- Portero con la version cnccuyo15 publicada
   const portero = createPortero(path.join(REPO, 'herramientas/pendant-apps-script/Codigo.gs'));

@@ -22,6 +22,9 @@ const estadoTexto = (port: PendantPort) => {
     if (port.tipo === 'desconocido') {
         return 'Pantalla sin firmware CNC Cuyo (o con uno viejo)';
     }
+    if (port.tipo === 'revisando') {
+        return 'Revisando…';
+    }
     if (port.tipo === 'ocupado') {
         return `Ocupado: ${port.error || 'lo usa otro programa'}`;
     }

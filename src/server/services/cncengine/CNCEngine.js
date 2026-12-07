@@ -470,7 +470,7 @@ class CNCEngine {
                 log.debug(`socket.open("${port}", ${JSON.stringify(options)}): id=${socket.id}`);
 
                 // Si el programa esta revisando ese puerto por un pendant, se espera a que lo suelte
-                if (!(await waitUntilFree(port, 6000))) {
+                if (!(await waitUntilFree(port, 10000))) {
                     log.warn(`El puerto ${port} sigue ocupado revisando un pendant`);
                 }
 

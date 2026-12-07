@@ -114,6 +114,8 @@ export interface ControllerListeners {
     'job:start': Array<Function>;
     'job:stop': Array<Function>;
     'fluidnc:info': Array<Function>;
+    'controller:waiting': Array<Function>;
+    'controller:jogBlocked': Array<Function>;
     'fluidnc:wifiScan': Array<Function>;
     'fluidnc:wifiConnect': Array<Function>;
     'fluidnc:sdList': Array<Function>;
@@ -238,6 +240,8 @@ class Controller {
         'ymodem:error': [],
         'job:stop': [],
         'fluidnc:info': [],
+        'controller:waiting': [],
+        'controller:jogBlocked': [],
         'fluidnc:wifiScan': [],
         'fluidnc:wifiConnect': [],
         'fluidnc:sdList': [],

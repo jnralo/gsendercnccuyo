@@ -11,6 +11,8 @@ import { SmartHost } from 'app/features/Smart/SmartViews';
 import { AppUpdateNotice } from 'app/features/AppUpdate';
 import { PendantContextSync, PendantUpdateNotice } from 'app/features/PendantUpdate';
 import { PendantTaller } from 'app/features/PendantUpdate/Taller';
+import { MachineWaitNotice } from 'app/features/MachineWait';
+import { ControllerNotice } from 'app/features/Connection/ControllerNotice';
 
 export const Sidebar = () => {
     return (
@@ -33,6 +35,8 @@ export const Sidebar = () => {
             <PendantUpdateNotice />
             <PendantContextSync />
             <PendantTaller />
+            <MachineWaitNotice />
+            <ControllerNotice />
         </div>
     );
 };

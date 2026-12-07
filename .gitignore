@@ -41,3 +41,4 @@ packages/plugin-sdk/dist
 /.claude
 CLAUDE.md
 electron-build/esptool/
+tsconfig.tsbuildinfo

@@ -181,13 +181,6 @@ export const SettingsMenu: SettingsMenuSection[] = [
 						options: ["mm", "in"],
 					},
 					{
-						label: "Reconnect automatically",
-						key: "widgets.connection.autoReconnect",
-						type: "boolean",
-						description:
-							"Automatically reconnect to the last machine you used when you open CNCuyo Control.",
-					},
-					{
 						label: "Firmware fallback",
 						type: "select",
 						key: "workspace.defaultFirmware",

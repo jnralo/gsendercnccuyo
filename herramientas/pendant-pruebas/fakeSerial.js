@@ -9,12 +9,23 @@ class FakeSerialPort extends EventEmitter {
     const d = devices.get(this.path);
     if (!d) return cb(new Error('File not found'));
     if (d.openBy) return cb(new Error('Access denied'));
-    d.openBy = this; d.opens = (d.opens || 0) + 1; d.openedAt = Date.now(); this.isOpen = true; this.dev = d; cb(null);
+    d.openBy = this; d.opens = (d.opens || 0) + 1; d.openedAt = Date.now(); this.isOpen = true; this.dev = d;
+    if (d.kind === 'arduino') {
+      // Se reinicia al abrir: bootloader ~1 s y despues el saludo de GRBL
+      d.resets = (d.resets || 0) + 1;
+      const port = this;
+      setTimeout(() => port.isOpen && port.baudRate === 115200 && port.emit('data', Buffer.from("\r\nGrbl 1.1h ['$' for help]\r\n")), 1000);
+    }
+    cb(null);
   }
   write(data, cb) {
     const d = this.dev; const text = Buffer.from(data).toString('latin1');
     d.log.push([this.baudRate, text]);
-    if (d.kind === 'maquina') {
+    if (d.kind === 'arduino') {
+      if (this.baudRate !== 115200) { d.junkAtWrongBaud = (d.junkAtWrongBaud || 0) + text.length; }
+      else if (Date.now() - d.openedAt < 1000) { d.bootBytes = (d.bootBytes || 0) + text.length; }
+      else for (const ch of text) { if (ch === '\n') { reply(this, this.line.trim() ? 'error:1\r\n' : 'ok\r\n'); this.line = ''; } else this.line += ch; }
+    } else if (d.kind === 'maquina') {
       if (this.baudRate === 115200) { for (const ch of text) { if (ch === '\n') { reply(this, this.line.trim() ? 'error:1\r\n' : 'ok\r\n'); this.line = ''; } else this.line += ch; } }
       else d.junkAtWrongBaud = (d.junkAtWrongBaud || 0) + text.length;
     } else if (d.kind === 'pendant') {

@@ -3,6 +3,10 @@ import { MouseEventHandler } from 'react';
 import { SettingsMenuSection } from '../assets/SettingsMenu';
 import { useSettings } from 'app/features/Config/utils/SettingsContext.tsx';
 import React from 'react';
+import { Link } from 'react-router';
+import { PiEngine } from 'react-icons/pi';
+import { TbRulerMeasure } from 'react-icons/tb';
+import { MdSquareFoot } from 'react-icons/md';
 
 interface MenuProps {
     menu: SettingsMenuSection[];
@@ -84,8 +88,18 @@ export function Menu({ menu, onClick, activeSection }: MenuProps) {
                 } as React.CSSProperties
             }
         >
+            <MotorShortcuts
+                onMotors={(e) => {
+                    const motors = menu.findIndex((item) => item.label === 'Motors');
+                    if (motors >= 0) {
+                        onClick?.(e, motors);
+                    }
+                }}
+            />
             {filteredSettings.map((item, index) => {
-                const availableSettings = tallySettings(item);
+                // Motores siempre a mano, aunque el filtro no deje ajustes a la vista
+                const availableSettings =
+                    item.label === 'Motors' ? Math.max(1, tallySettings(item)) : tallySettings(item);
                 let active = `h-section-${index}` === activeSection;
                 return (
                     <MenuItem
@@ -101,6 +115,28 @@ export function Menu({ menu, onClick, activeSection }: MenuProps) {
                     />
                 );
             })}
+        </div>
+    );
+}
+
+/** Atajos de motores al costado: siempre a la vista, sin bajar hasta la seccion. */
+function MotorShortcuts({ onMotors }: { onMotors: (e: any) => void }) {
+    const linkClass =
+        'flex items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-700 hover:bg-orange-50 hover:text-[#F47B20] dark:text-gray-200 dark:hover:bg-dark-lighter';
+    return (
+        <div className="flex flex-col gap-0.5 px-2 py-2" data-no-translate>
+            <span className="px-2 pb-1 text-xs font-bold uppercase tracking-wide text-[#F47B20]">
+                Atajos de motores
+            </span>
+            <button type="button" className={linkClass} onClick={onMotors}>
+                <PiEngine className="shrink-0 text-lg" /> Ajustes de motores
+            </button>
+            <Link to="/tools/movement-tuning" className={linkClass}>
+                <TbRulerMeasure className="shrink-0 text-lg" /> Calibrar pasos por mm
+            </Link>
+            <Link to="/tools/squaring" className={linkClass}>
+                <MdSquareFoot className="shrink-0 text-lg" /> Escuadrar X/Y
+            </Link>
         </div>
     );
 }

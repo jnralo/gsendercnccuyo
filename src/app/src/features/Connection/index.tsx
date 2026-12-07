@@ -8,6 +8,7 @@ import controller from 'app/lib/controller';
 import store from 'app/store';
 import { GRBL } from 'app/constants';
 import { isIPv4 } from 'app/lib/utils';
+import { toast } from 'app/lib/toaster';
 
 import { ConnectionStateIndicator } from './components/ConnectionStateIndicator';
 import { ConnectionInfo } from './components/ConnectionInfo';
@@ -116,8 +117,8 @@ function Connection(props: ConnectionProps) {
         setFirmware(preferredFirmware);
 
         refreshPorts();
-
-        setTimeout(() => attemptAutoConnect(), 500);
+        // No se conecta solo al abrir: si hay una placa enchufada aparece el aviso
+        // "Controladora detectada" para conectarse con un clic (ControllerNotice).
 
         return () => {
             if (closeTimeoutRef.current) {
@@ -160,6 +161,17 @@ function Connection(props: ConnectionProps) {
                 connectTimeoutRef.current = null;
                 setConnectionState(ConnectionState.ERROR);
             }, 6000);
+        } else {
+            // USB: si la placa no contesta, no queda trabado en "Conectando"
+            connectTimeoutRef.current = setTimeout(() => {
+                connectTimeoutRef.current = null;
+                setConnectionState(ConnectionState.ERROR);
+                controller.closePort(port, () => {});
+                toast.error(
+                    `La placa en ${port} no respondió. Desenchufá el cable USB, esperá unos segundos, volvé a enchufarlo y tocá Conectar.`,
+                    { position: 'top-center' },
+                );
+            }, 20000);
         }
 
         // Attempt connect with callback
@@ -257,14 +269,11 @@ function Connection(props: ConnectionProps) {
         },
     };
 
+    // Solo cuando el usuario lo pide (asistente de primer uso): nunca al abrir el programa
     function attemptAutoConnect(force = false) {
-        const autoReconnect = connectionConfig.get('autoReconnect', false);
         const port = connectionConfig.get('port', null);
 
-        if (
-            connectionState !== ConnectionState.DISCONNECTED ||
-            (!autoReconnect && !force)
-        ) {
+        if (connectionState !== ConnectionState.DISCONNECTED || !force || !port) {
             return;
         }
 

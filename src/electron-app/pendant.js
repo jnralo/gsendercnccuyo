@@ -38,8 +38,8 @@ const PORTERO_TIMEOUT_MS = 120 * 1000;
 export const PENDANT_BAUD = 1000000;
 const MACHINE_BAUD = 115200;
 const FLASH_BAUD = 460800;
-const POLL_MS = 4000;
-const FIRST_POLL_MS = 8000;
+const POLL_MS = 2000;
+const FIRST_POLL_MS = 3000;
 const BUSY_RETRY_MS = 60 * 1000;
 
 // Chips USB-serie de las pantallas CYD (CH340/CH9102) y de algunas placas ESP32
@@ -199,19 +199,32 @@ export const openSession = async (SerialPort, portPath, baudRate) => {
 /**
  * Pregunta al puerto que es. Devuelve { tipo: 'pendant', id } | { tipo: 'maquina' }
  * | { tipo: 'desconocido' }. Si no se puede abrir, tira el error.
+ *
+ * Un Arduino se reinicia al abrir el puerto y GRBL tarda alrededor de un segundo en
+ * arrancar: primero se escucha a 115200 hasta ver el saludo ("Grbl ...", "ok") y
+ * solo se mandan lineas vacias, que una maquina contesta con "ok" y no hacen nada.
  */
 export const probePort = async (SerialPort, portPath, { quick = false } = {}) => {
-    // 1) A 115200 una maquina contesta la linea; el pendant no la entiende.
+    // 1) A 115200: maquina (GRBL / FluidNC) o no.
     let session = await openSession(SerialPort, portPath, MACHINE_BAUD);
     try {
-        await session.write('\n@cncuyo id\n');
-        let seen = await session.waitFor((t) => looksLikeMachine(t), 900);
-        if (!seen && looksLikeBoot(session.text)) {
-            // Se reinicio al abrir: se le da tiempo a arrancar y se pregunta de nuevo
-            await wait(2500);
-            session.clear();
-            await session.write('\n@cncuyo id\n');
+        const deadline = Date.now() + 3200;
+        let seen = await session.waitFor((t) => looksLikeMachine(t), 300);
+        while (!seen && Date.now() < deadline) {
+            // eslint-disable-next-line no-await-in-loop
+            await session.write('\n');
+            // eslint-disable-next-line no-await-in-loop
             seen = await session.waitFor((t) => looksLikeMachine(t), 900);
+        }
+        if (!seen && looksLikeBoot(session.text)) {
+            // Placa ESP32 que se reinicio al abrir: FluidNC tarda un poco mas en saludar
+            const bootDeadline = Date.now() + 5000;
+            while (!seen && Date.now() < bootDeadline) {
+                // eslint-disable-next-line no-await-in-loop
+                await session.write('\n');
+                // eslint-disable-next-line no-await-in-loop
+                seen = await session.waitFor((t) => looksLikeMachine(t), 1000);
+            }
         }
         if (seen) {
             return { tipo: 'maquina' };
@@ -224,7 +237,7 @@ export const probePort = async (SerialPort, portPath, { quick = false } = {}) =>
     session = await openSession(SerialPort, portPath, PENDANT_BAUD);
     try {
         await wait(400);
-        const tries = quick ? 2 : 4;
+        const tries = quick ? 2 : 3;
         for (let i = 0; i < tries; i++) {
             session.clear();
             // eslint-disable-next-line no-await-in-loop
@@ -681,6 +694,7 @@ export function createPendantManager({
                 if (known && !(known.tipo === 'ocupado' && now() - known.checkedAt > BUSY_RETRY_MS)) {
                     continue;
                 }
+                setInfo(portPath, { tipo: 'revisando' });
                 // eslint-disable-next-line no-await-in-loop
                 const result = await probe(portPath);
                 if (result.tipo === 'pendant') {

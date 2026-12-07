@@ -29,6 +29,7 @@ import map from "lodash/map";
 import GcodeToolpath from "../../lib/GcodeToolpath";
 import EventTrigger from "../../lib/EventTrigger";
 import Feeder from "../../lib/Feeder";
+import AckWatch, { isJogLine, isLongCommand } from "../../lib/AckWatch";
 import ToolChanger from "../../lib/ToolChanger";
 import Sender, { SP_TYPE_CHAR_COUNTING } from "../../lib/Sender";
 import Workflow, {
@@ -134,6 +135,11 @@ class GrblController {
 	smartQueriesPaused = false;
 
 	smartTransferring = false;
+
+	// Ordenes sin confirmar: no se mandan movimientos mientras la placa sigue ocupada
+	ackWatch = new AckWatch();
+
+	waitingShown = false;
 
 	connectionEventListener = {
 		data: (data) => {
@@ -504,6 +510,7 @@ class GrblController {
 				source: WRITE_SOURCE_FEEDER,
 			});
 
+			this.ackWatch.sent(line);
 			this.connection.write(line + "\n", {
 				...context,
 				source: WRITE_SOURCE_FEEDER,
@@ -512,6 +519,25 @@ class GrblController {
 		});
 		this.feeder.on("hold", noop);
 		this.feeder.on("unhold", noop);
+
+		// Cada ok/error de una orden manual confirma la mas vieja sin confirmar
+		{
+			const ack = this.feeder.ack.bind(this.feeder);
+			const reset = this.feeder.reset.bind(this.feeder);
+			const clear = this.feeder.clear.bind(this.feeder);
+			this.feeder.ack = () => {
+				ack();
+				this.onManualAck(this.ackWatch.acked());
+			};
+			this.feeder.reset = () => {
+				reset();
+				this.ackWatch.clear();
+			};
+			this.feeder.clear = () => {
+				clear();
+				this.ackWatch.clear();
+			};
+		}
 		this.feeder.on("complete", () => {
 			this.consumeFeederCB();
 		});
@@ -730,6 +756,8 @@ class GrblController {
 		this.workflow = new Workflow();
 		this.workflow.on("start", (...args) => {
 			this.emit("workflow:state", this.workflow.state);
+			// Durante el trabajo los ok son del archivo
+			this.ackWatch.clear();
 			this.sender.rewind();
 			this.sender.resumeCountdown();
 		});
@@ -1106,6 +1134,9 @@ class GrblController {
 			// Setting the initial state when Grbl has completed re-initializing all systems.
 			this.clearActionValues();
 
+			// Se reinicio: las ordenes que estaban sin confirmar ya no van a contestar
+			this.ackWatch.clear();
+
 			// Set ready flag to true when a startup message has arrived
 			this.ready = true;
 
@@ -1275,6 +1306,9 @@ class GrblController {
 
 			// ? - Status Report
 			queryStatusReport();
+
+			// Orden que la placa tarda en confirmar
+			this.checkWaiting();
 
 			// $G - Parser State
 			queryParserState();
@@ -2116,7 +2150,7 @@ class GrblController {
 			},
 			gcode: () => {
 				const [commands, context] = args;
-				const data = ensureArray(commands)
+				let data = ensureArray(commands)
 					.join("\n")
 					.split(/\r?\n/)
 					.filter((line) => {
@@ -2126,6 +2160,18 @@ class GrblController {
 
 						return line.trim().length > 0;
 					});
+
+				// Seguridad: si la placa todavia no confirmo una orden anterior, los
+				// movimientos manuales no se mandan (llegarian tarde y sin freno)
+				const busy = this.ackWatch.busy(150);
+				if (busy && data.some(isJogLine)) {
+					data = data.filter((line) => !isJogLine(line));
+					log.warn(`Movimiento no enviado: la placa no confirmo "${busy.line}" (${busy.ms} ms)`);
+					this.emit("controller:jogBlocked", { line: busy.line, ms: busy.ms });
+					if (data.length === 0) {
+						return;
+					}
+				}
 
 				this.feeder.feed(data, context);
 
@@ -2281,9 +2327,11 @@ class GrblController {
 			},
 			"jog:stop": () => {
 				this.write("\x85");
+				this.dropPendingJogs();
 			},
 			"jog:cancel": () => {
 				this.write("\x85");
+				this.dropPendingJogs();
 			},
 			"macro:run": () => {
 				let [id, context = {}, callback = noop] = args;
@@ -2455,6 +2503,58 @@ class GrblController {
 	}
 
 	// --- Acceso para FluidNCSmart (funciones de la linea Smart) ---------------
+
+	/** Una orden manual quedo confirmada por la placa. */
+	onManualAck(entry) {
+		if (!entry) {
+			return;
+		}
+		if (entry.cancel) {
+			// Se solto el boton antes de que arrancara: se frena ya
+			this.connection?.writeImmediate("\x85");
+			log.warn(`Movimiento frenado al arrancar tarde: "${entry.line}"`);
+		}
+		if (!entry.jog && entry.ms >= 1000 && !isLongCommand(entry.line)) {
+			this.emit(
+				"serialport:read",
+				`[CNCuyo] La placa tardó ${(entry.ms / 1000).toFixed(1)} s en confirmar "${entry.line}"`,
+			);
+		}
+	}
+
+	/** Saca de la cola los movimientos manuales que todavia no salieron. */
+	dropPendingJogs() {
+		this.ackWatch.stopJog();
+		const queue = this.feeder?.state?.queue;
+		if (Array.isArray(queue) && queue.some((item) => isJogLine(item.command))) {
+			this.feeder.state.queue = queue.filter((item) => !isJogLine(item.command));
+		}
+	}
+
+	/** Avisa a la pantalla mientras la placa no confirma una orden. */
+	checkWaiting() {
+		const oldest = this.ackWatch.oldest();
+		const waiting =
+			oldest && !oldest.jog && oldest.ms >= 700 && this.workflow.state === WORKFLOW_STATE_IDLE;
+		if (waiting) {
+			if (!isLongCommand(oldest.line) && oldest.ms >= 15000) {
+				// No contesta: se deja de esperar para no bloquear los movimientos para siempre
+				this.emit(
+					"serialport:read",
+					`[CNCuyo] La placa no confirmó "${oldest.line}" en 15 s. Revisá el cable USB.`,
+				);
+				this.ackWatch.clear();
+				this.emit("controller:waiting", null);
+				this.waitingShown = false;
+				return;
+			}
+			this.emit("controller:waiting", { line: oldest.line, ms: oldest.ms });
+			this.waitingShown = true;
+		} else if (this.waitingShown) {
+			this.emit("controller:waiting", null);
+			this.waitingShown = false;
+		}
+	}
 
 	isParserStateReply() {
 		return Boolean(this.actionMask?.queryParserState?.reply);

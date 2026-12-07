@@ -24,7 +24,7 @@ export interface PendantId {
 
 export interface PendantPort {
     path: string;
-    tipo: 'pendant' | 'maquina' | 'desconocido' | 'ocupado' | 'sin-revisar';
+    tipo: 'pendant' | 'maquina' | 'desconocido' | 'ocupado' | 'sin-revisar' | 'revisando';
     id?: PendantId | null;
     error?: string;
 }
