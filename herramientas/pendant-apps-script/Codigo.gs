@@ -11,6 +11,8 @@
  *   consultar  -> pendant verificado: { actualizado } o { disponible: {version, notas, tamano} }
  *   descargar  -> pendant verificado: { version, notas, archivos: [{nombre, direccion, base64, sha256, tamano}] }
  *   alta       -> con la clave del taller: registra un pendant y devuelve su clave
+ *   descargarTaller -> con la clave del taller: la ultima version de una placa, para
+ *                 grabar un pendant nuevo que todavia no tiene el firmware CNC Cuyo
  *
  * Verificacion: respuesta = HMAC-SHA256(clave del pendant, nonce + "|" + MAC), en hex.
  * La clave del pendant es un texto hex de 64 caracteres que se usa tal cual como clave.
@@ -89,6 +91,8 @@ function doPost(e) {
         return json_(descargar_(pedido));
       case 'alta':
         return json_(alta_(pedido));
+      case 'descargarTaller':
+        return json_(descargarTaller_(pedido));
       default:
         return json_({ error: 'Acción desconocida' });
     }
@@ -116,6 +120,15 @@ function consultar_(pedido) {
 
 function descargar_(pedido) {
   verificar_(pedido);
+  return entregar_(pedido);
+}
+
+function descargarTaller_(pedido) {
+  verificarTaller_(pedido);
+  return entregar_(pedido);
+}
+
+function entregar_(pedido) {
   var ultima = ultimaVersion_(pedido.placa);
   if (!ultima) {
     throw new Error('No hay firmware publicado para esta pantalla.');
@@ -131,15 +144,19 @@ function descargar_(pedido) {
     };
   });
   var descargas = SpreadsheetApp.openById(PLANILLA_ID).getSheetByName(HOJA_DESCARGAS);
-  descargas.appendRow([new Date(), normalizarMac_(pedido.mac), pedido.placa, pedido.version, ultima.version]);
+  descargas.appendRow([new Date(), normalizarMac_(pedido.mac) || 'taller', pedido.placa, pedido.version || '', ultima.version]);
   return { version: ultima.version, notas: ultima.notas || '', archivos: archivos };
 }
 
-function alta_(pedido) {
+function verificarTaller_(pedido) {
   var claveTaller = PropertiesService.getScriptProperties().getProperty('CLAVE_TALLER');
   if (!claveTaller || !igual_(String(pedido.claveTaller || ''), claveTaller)) {
     throw new Error('Clave del taller incorrecta.');
   }
+}
+
+function alta_(pedido) {
+  verificarTaller_(pedido);
   var mac = normalizarMac_(pedido.mac);
   if (!mac) {
     throw new Error('MAC inválida.');
