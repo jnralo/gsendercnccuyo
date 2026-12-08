@@ -74,7 +74,7 @@ export const NavBar = ({ nuevo }: NavBarProps = {}) => {
                 <NavbarLink
                     href="/"
                     label="Carve"
-                    nuevo={n(LuCrosshair)}
+                    nuevo={{ ...n(LuCrosshair), img: Carve }}
                     onClick={(e) => checkIfNeedsBlock(e, '/')}
                 />
                 {!simpleMode && (

@@ -528,3 +528,13 @@ html.tema-cncuyo [data-tour='load-file'] > button:first-child:not(:disabled) {
 html.tema-cncuyo.dark [data-tour='load-file'] {
     background: #111b30 !important;
 }
+
+/* Ícono de Tallar: el dibujo a color de siempre, más visual que los de línea */
+html.tema-cncuyo .cn-menu-img {
+    width: 27px !important;
+    height: 38px !important;
+    margin: 0 -3px 0 -3px !important;
+    flex: none !important;
+    object-fit: contain !important;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)) !important;
+}

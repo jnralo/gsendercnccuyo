@@ -47,6 +47,7 @@ import {
     sendATCHomingDialog,
 } from 'app/features/ATC/utils/ATCFunctions.ts';
 import posthog from 'posthog-js';
+import { getLanguage } from 'app/lib/translate';
 
 interface MachineStatusProps {
     alarmCode: ALARM_CODE;
@@ -152,7 +153,23 @@ const MachineStatus: React.FC<MachineStatusProps> = ({
      * Function to output the machine state based on multiple conditions
      */
     const machineStateRender = (): React.ReactElement => {
-        const message: Message = {
+        // En español el estado se muestra con palabras simples ("Listo" en vez de "Idle")
+        const enEspanol = getLanguage() === 'es';
+        const message: Message = enEspanol
+            ? {
+                  Idle: 'Listo',
+                  Run: 'Cortando',
+                  Hold: 'En pausa',
+                  Jog: 'Moviendo',
+                  Check: 'Revisando',
+                  Home: 'Buscando origen',
+                  Sleep: 'En reposo',
+                  Alarm: 'Alarma',
+                  Disconnected: 'Desconectado',
+                  Tool: 'Cambio de fresa',
+                  Door: 'Puerta abierta',
+              }
+            : {
             Idle: 'Idle',
             Run: 'Running',
             Hold: 'Hold',
@@ -203,7 +220,7 @@ const MachineStatus: React.FC<MachineStatusProps> = ({
                             {displayActiveState === GRBL_ACTIVE_STATE_ALARM ? (
                                 <div className="flex w-full flex-row justify-center align-middle items-center font-light sm:text-base text-3xl mb-1">
                                     <div className="flex justify-center">
-                                        {displayActiveState}
+                                        {message[displayActiveState] || displayActiveState}
                                         {displayActiveState ===
                                             GRBL_ACTIVE_STATE_ALARM && (
                                             <span>({alarmCode})</span>

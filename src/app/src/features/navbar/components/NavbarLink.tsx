@@ -7,7 +7,7 @@ interface NavbarLinkProps {
     href: string;
     icon?: IconType;
     /** Interfaz nueva: icono de linea y nombre al lado (o solo icono) */
-    nuevo?: { icon: IconType; nombres: boolean };
+    nuevo?: { icon: IconType; nombres: boolean; img?: string };
     svg?: string;
     label: string;
     minimized?: boolean;
@@ -28,7 +28,11 @@ export function NavbarLink(props: NavbarLinkProps) {
                     cn('cn-menu-item', { 'cn-menu-item-on': isActive })
                 }
             >
-                <Icon className="cn-menu-icon" aria-hidden />
+                {props.nuevo.img ? (
+                    <img src={props.nuevo.img} className="cn-menu-img" alt="" />
+                ) : (
+                    <Icon className="cn-menu-icon" aria-hidden />
+                )}
                 {props.nuevo.nombres && (
                     <span className="cn-menu-label">{props.label}</span>
                 )}
