@@ -2602,7 +2602,11 @@ class GrblController {
 	}
 
 	isNetwork() {
-		return Boolean(this.connection && this.connection.isNetwork());
+		return Boolean(
+			this.connection &&
+				typeof this.connection.isNetwork === "function" &&
+				this.connection.isNetwork(),
+		);
 	}
 
 	getAddress() {
