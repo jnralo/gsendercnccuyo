@@ -627,3 +627,64 @@ html.tema-cncuyo.dark [data-cn='wcs'] {
     color: #e8edf5 !important;
     border-radius: 8px !important;
 }
+
+/* ---------- Visualizador: botones Mesa / Trabajo / Reglas ---------- */
+html.tema-cncuyo .cn-vistas {
+    display: flex !important;
+    gap: 3px !important;
+    padding: 3px !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.9) !important;
+    border: 1px solid rgb(var(--c-gray-300)) !important;
+}
+html.tema-cncuyo.dark .cn-vistas {
+    background: rgba(17, 27, 48, 0.92) !important;
+    border-color: #22314f !important;
+}
+html.tema-cncuyo .cn-vista {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    border-radius: 7px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: rgb(var(--c-gray-500)) !important;
+    background: transparent !important;
+    cursor: pointer !important;
+}
+html.tema-cncuyo.dark .cn-vista {
+    color: #8b98ae !important;
+}
+html.tema-cncuyo .cn-vista svg {
+    width: 15px !important;
+    height: 15px !important;
+}
+html.tema-cncuyo .cn-vista:hover {
+    color: rgb(var(--c-gray-800)) !important;
+}
+html.tema-cncuyo.dark .cn-vista:hover {
+    color: #e8edf5 !important;
+}
+html.tema-cncuyo .cn-vista-on,
+html.tema-cncuyo .cn-vista-on:hover {
+    background: #eaf4fe !important;
+    color: #1b5ea6 !important;
+}
+html.tema-cncuyo.dark .cn-vista-on,
+html.tema-cncuyo.dark .cn-vista-on:hover {
+    background: #1c3a5e !important;
+    color: #cfe5fc !important;
+}
+html.tema-cncuyo .cn-mesa {
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    padding: 0 4px !important;
+    color: rgb(var(--c-gray-500)) !important;
+    text-decoration: none !important;
+}
+html.tema-cncuyo .cn-mesa:hover {
+    color: var(--cncuyo-naranja) !important;
+    text-decoration: underline !important;
+}

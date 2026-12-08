@@ -18,6 +18,7 @@ import cx from 'classnames';
 import { Tooltip } from 'app/components/Tooltip';
 import GcodeEditor from './GcodeEditor';
 import { Actions, State } from './definitions';
+import { VistaGrilla } from './VistaGrilla';
 
 interface Props {
     state: State;
@@ -142,6 +143,7 @@ const PrimaryVisualizer = ({
                         cameraPosition={cameraPosition}
                     />
                     <WorkspaceSelector />
+                    <VistaGrilla />
 
                     {timeline}
 

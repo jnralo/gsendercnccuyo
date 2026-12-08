@@ -72,6 +72,7 @@ import LaserPointer from './LaserPointer';
 import GridLine from './GridLine';
 import PivotPoint3 from './PivotPoint3';
 import TextSprite from './TextSprite';
+import { crearGrillaNueva, dibujarReglas, vistaGrilla } from './cncuyoGrilla';
 import GCodeVisualizer from './GCodeVisualizer';
 import {
     BACKGROUND_PART,
@@ -871,9 +872,114 @@ class Visualizer extends Component {
             metricGridLineNumbers.visible = visible && units === METRIC_UNITS;
             this.group.add(metricGridLineNumbers);
         }
+
+        if (vistaGrilla() !== 'clasica' && this.pivotPoint) {
+            // Las piezas nuevas tienen que quedar corridas igual que el resto de la escena
+            const p = this.pivotPoint.get();
+            [
+                'ImperialCoordinateSystem',
+                'MetricCoordinateSystem',
+                'ImperialGridLineNumbers',
+                'MetricGridLineNumbers',
+            ].forEach((name) => {
+                const obj = this.group.getObjectByName(name);
+                obj && obj.position.set(-p.x, -p.y, -p.z);
+            });
+        }
+    }
+
+    /** Interfaz nueva: arma la grilla (mesa / trabajo / reglas) para unas unidades. */
+    grillaNueva(units) {
+        const { currentTheme } = this.props.state;
+        return crearGrillaNueva({
+            vista: vistaGrilla(),
+            imperial: units === IMPERIAL_UNITS,
+            mm: _get(this.machineProfile, 'mm'),
+            bbox: this.fileLoaded ? reduxStore.getState().file.bbox : null,
+            colores: {
+                grilla: currentTheme.get(GRID_PART),
+                x: currentTheme.get(XAXIS_PART),
+                y: currentTheme.get(YAXIS_PART),
+                z: currentTheme.get(ZAXIS_PART),
+                cota: '#f47b20',
+                texto: '#aeb9cc',
+            },
+        });
+    }
+
+    /** Interfaz nueva: cambio de vista de la grilla desde los botones. */
+    cambiarVistaGrilla(vista, anterior) {
+        this.redrawGrids();
+        if (vista === 'reglas') {
+            this.toTopView();
+        } else if (anterior === 'reglas') {
+            this.to3DView();
+        }
+        this.reglasClave = null;
+        this.updateScene({ forceUpdate: true });
+    }
+
+    /** Interfaz nueva, vista "reglas": dibuja las reglas en los bordes. */
+    actualizarReglas() {
+        const canvas = this.reglasCanvas;
+        if (!canvas) {
+            return;
+        }
+        const activa = vistaGrilla() === 'reglas' && this.camera && this.renderer && this.group;
+        if (!activa) {
+            if (canvas.style.display !== 'none') {
+                canvas.style.display = 'none';
+                this.reglasClave = null;
+            }
+            return;
+        }
+        const el = this.renderer.domElement;
+        const ancho = el.clientWidth;
+        const alto = el.clientHeight;
+        if (!ancho || !alto) {
+            return;
+        }
+        const p = this.pivotPoint ? this.pivotPoint.get() : { x: 0, y: 0, z: 0 };
+        const pos = this.workPosition || {};
+        const herramienta = { x: Number(pos.x) || 0, y: Number(pos.y) || 0 };
+        const clave = [
+            ...this.camera.matrixWorld.elements.map((n) => n.toFixed(3)),
+            ...this.camera.projectionMatrix.elements.map((n) => n.toFixed(5)),
+            ancho,
+            alto,
+            herramienta.x.toFixed(1),
+            herramienta.y.toFixed(1),
+            p.x,
+            p.y,
+        ].join(',');
+        if (clave === this.reglasClave) {
+            return;
+        }
+        this.reglasClave = clave;
+        const v = new THREE.Vector3();
+        const proyectar = (x, y) => {
+            v.set(x - p.x, y - p.y, -p.z);
+            this.group.localToWorld(v);
+            v.project(this.camera);
+            return { x: ((v.x + 1) / 2) * ancho, y: ((1 - v.y) / 2) * alto };
+        };
+        const ok = dibujarReglas(canvas, {
+            ancho,
+            alto,
+            proyectar,
+            imperial: this.props.state.units === IMPERIAL_UNITS,
+            herramienta,
+            oscuro: document.documentElement.classList.contains('dark'),
+        });
+        canvas.style.display = ok ? 'block' : 'none';
     }
 
     recolorGrids() {
+        if (vistaGrilla() !== 'clasica') {
+            // Interfaz nueva: se vuelve a armar con los colores del tema
+            this.redrawGrids();
+            return;
+        }
         const { currentTheme } = this.props.state;
         const impGroup = this.group.getObjectByName('ImperialCoordinateSystem');
         const metGroup = this.group.getObjectByName('MetricCoordinateSystem');
@@ -1065,6 +1171,21 @@ class Visualizer extends Component {
 
     subscribe() {
         const tokens = [
+            // Interfaz nueva: botones Mesa / Trabajo / Reglas
+            pubsub.subscribe('cncuyo:vista', (msg, data) => {
+                const { vista, anterior } = data || {};
+                this.cambiarVistaGrilla(vista, anterior);
+            }),
+            // Cambio entre interfaz nueva y clásica: la grilla se arma distinto
+            pubsub.subscribe('theme:refresh', () => {
+                setTimeout(() => {
+                    if (this.group) {
+                        this.redrawGrids();
+                        this.reglasClave = null;
+                        this.updateScene({ forceUpdate: true });
+                    }
+                }, 400);
+            }),
             pubsub.subscribe('resize', (msg) => {
                 this.resizeRenderer();
             }),
@@ -1532,6 +1653,9 @@ class Visualizer extends Component {
     }
 
     createCoordinateSystem(units) {
+        if (vistaGrilla() !== 'clasica') {
+            return this.grillaNueva(units).grilla;
+        }
         const { mm } = this.machineProfile;
         const inches = {
             width: mm2in(mm.width),
@@ -1626,6 +1750,9 @@ class Visualizer extends Component {
     }
 
     createGridLineNumbers(units) {
+        if (vistaGrilla() !== 'clasica') {
+            return this.grillaNueva(units).numeros;
+        }
         const { mm } = this.machineProfile;
         const inches = {
             width: mm2in(mm.width),
@@ -1975,6 +2102,18 @@ class Visualizer extends Component {
                 if (el && !el.firstChild) {
                     el.appendChild(this.renderer.domElement);
 
+                    // Interfaz nueva: reglas de la vista desde arriba (canvas encima)
+                    const reglas = document.createElement('canvas');
+                    reglas.setAttribute('aria-hidden', 'true');
+                    reglas.style.cssText =
+                        'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none;';
+                    el.style.position = 'relative';
+                    el.appendChild(reglas);
+                    this.reglasCanvas = reglas;
+                    if (vistaGrilla() === 'reglas') {
+                        this.toTopView();
+                    }
+
                     // Force an immediate render
                     this.updateScene({ forceUpdate: true });
                 }
@@ -2095,6 +2234,7 @@ class Visualizer extends Component {
             } catch (error) {
                 console.error('Visualizer: Error rendering scene:', error);
             }
+            this.actualizarReglas();
         } else if (!this.renderer) {
             console.warn(
                 'Visualizer: Cannot update scene - renderer not available',
@@ -2757,8 +2897,12 @@ class Visualizer extends Component {
                     this.toRightSideView();
                 }
             } else {
-                // if primary, force 3d view
-                this.props.actions.camera.to3DView();
+                // if primary, force 3d view (interfaz nueva con "Reglas": desde arriba)
+                if (vistaGrilla() === 'reglas') {
+                    this.toTopView();
+                } else {
+                    this.props.actions.camera.to3DView();
+                }
             }
             this.didZoom = true;
         }
@@ -2769,6 +2913,11 @@ class Visualizer extends Component {
         console.timeEnd('CNCuyo Control:fileLoad');
 
         typeof callback === 'function' && callback({ bbox: bbox });
+
+        if (vistaGrilla() === 'trabajo') {
+            this.redrawGrids();
+            this.updateScene({ forceUpdate: true });
+        }
 
         if (store.get('widgets.visualizer.checkFile')) {
             // wait for connection
@@ -3034,6 +3183,9 @@ class Visualizer extends Component {
 
         if (this.viewport && shouldZoom) {
             this.viewport.reset();
+        }
+        if (vistaGrilla() === 'trabajo') {
+            this.redrawGrids();
         }
         // Update the scene
         this.updateScene();
