@@ -12,12 +12,14 @@ import {
 } from 'app/features/ConsoleDock/consoleState';
 import { SmartTopButton } from 'app/features/Smart/EntryPoints';
 import { AppUpdateChip } from 'app/features/AppUpdate';
+import { useTemaNuevo } from 'app/hooks/useTema';
 
 const buttonClass =
     'h-8 min-w-8 px-2 flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 text-sm font-semibold hover:bg-gray-200 dark:bg-dark dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700';
 
 /** Accesos rapidos de la barra superior: vista simple/avanzada, tema e idioma. */
 export function QuickSettings() {
+    const nuevo = useTemaNuevo();
     const workspace = useWorkspaceState() as {
         enableDarkMode?: boolean;
         language?: string;
@@ -37,7 +39,7 @@ export function QuickSettings() {
             data-tour="quick-settings"
         >
             {/* Version nueva del programa: entre el candado y Consola */}
-            <AppUpdateChip />
+            {!nuevo && <AppUpdateChip />}
             <SmartTopButton buttonClass={buttonClass} />
             <button
                 type="button"

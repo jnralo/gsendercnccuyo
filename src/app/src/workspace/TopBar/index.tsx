@@ -8,6 +8,8 @@ import { SmartChip } from 'app/features/Smart/EntryPoints';
 import { IconUpdater } from 'app/features/IconUpdater';
 import { useEffect } from 'react';
 import store from 'app/store';
+import { AppUpdateBanner } from 'app/features/AppUpdate';
+import { useTemaNuevo } from 'app/hooks/useTema';
 
 interface Props {
     isRemoteWindow?: boolean;
@@ -23,6 +25,7 @@ export const TopBar = ({ isRemoteWindow }: Props) => {
             }, 500);
         }
     }, []);
+    const nuevo = useTemaNuevo();
     return (
         <div data-cn="barra" className="border p-3 h-14 max-xl:h-12 max-xl:p-2 box-border flex gap-4 max-sm:gap-2 items-center bg-gray-50 dark:bg-dark dark:border-gray-700">
             <RemoteMenuFlyout />
@@ -32,6 +35,8 @@ export const TopBar = ({ isRemoteWindow }: Props) => {
             <Connection />
 
             <SmartChip />
+
+            {nuevo && <AppUpdateBanner />}
 
             <CenterArea />
 

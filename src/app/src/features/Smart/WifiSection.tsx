@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import cx from 'classnames';
-import { LuEye, LuEyeOff, LuLock, LuRefreshCw } from 'react-icons/lu';
+import { LuEye, LuEyeOff, LuLock, LuRefreshCw, LuExternalLink } from 'react-icons/lu';
 
 import { useMachineConnection } from './hooks';
 import { smartActions, useSmartState, wifiFailText } from './store';
@@ -76,11 +76,23 @@ export function WifiSection({ compact }: { compact?: boolean }) {
                             {currentSignal !== undefined ? ` · señal ${currentSignal}%` : ''}
                         </div>
                     </div>
-                    {currentSignal !== undefined && (
-                        <span className="text-[#16A34A]">
-                            <SignalBars signal={currentSignal} />
-                        </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                        {currentSignal !== undefined && (
+                            <span className="text-[#16A34A]">
+                                <SignalBars signal={currentSignal} />
+                            </span>
+                        )}
+                        {info.ip && (
+                            <SmartButton
+                                small
+                                title="Abre en el navegador la página propia de la placa (FluidNC WebUI)"
+                                onClick={() => smartActions.abrirWebPlaca(info.ip)}
+                            >
+                                <LuExternalLink />
+                                Abrir interfaz web
+                            </SmartButton>
+                        )}
+                    </div>
                 </div>
             )}
             {info.mode === 'STA' && !info.connected && info.connecting && (

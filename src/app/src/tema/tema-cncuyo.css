@@ -538,3 +538,92 @@ html.tema-cncuyo .cn-menu-img {
     object-fit: contain !important;
     filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)) !important;
 }
+
+/* ---------- Centro de la barra: ícono de la placa + estado + candado, juntos ---------- */
+html.tema-cncuyo [data-cn='centro'] [data-cn='estado-wrap'] {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    transform: none !important;
+    width: auto !important;
+}
+html.tema-cncuyo [data-cn='centro'] [data-cn='estado-wrap'] [role='status'] {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
+html.tema-cncuyo [data-cn='centro'] [data-cn='estado'] {
+    margin-top: 0 !important;
+}
+html.tema-cncuyo [data-cn='centro'] [data-cncuyo='unlock-anchor'] {
+    position: static !important;
+    order: 2 !important;
+}
+/* Botón grande de desbloquear (alarma): debajo de la pastilla */
+html.tema-cncuyo [data-cn='centro'] [data-cn='estado-wrap'] [role='status'] > .mt-4 {
+    position: absolute !important;
+    top: 100% !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    margin-top: 6px !important;
+}
+html.tema-cncuyo [data-cn='centro'] > div:first-child img {
+    opacity: 0.8 !important;
+}
+
+/* ---------- Aviso de actualización: grande, naranja, a la izquierda ---------- */
+@keyframes cncuyo-latido {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(244, 123, 32, 0.55);
+    }
+    50% {
+        box-shadow: 0 0 0 7px rgba(244, 123, 32, 0);
+    }
+}
+html.tema-cncuyo .cn-banner {
+    display: inline-flex !important;
+    flex-shrink: 0 !important;
+    align-items: center !important;
+    gap: 8px !important;
+    height: 38px !important;
+    padding: 0 18px 0 14px !important;
+    border-radius: 999px !important;
+    border: 1px solid #ff9a4d !important;
+    background: linear-gradient(180deg, #ff8a33, #f47b20) !important;
+    color: #0a1020 !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0 !important;
+    cursor: pointer !important;
+    animation: cncuyo-latido 2.2s ease-in-out infinite !important;
+    position: relative !important;
+    z-index: 60 !important;
+}
+html.tema-cncuyo .cn-banner:hover {
+    background: linear-gradient(180deg, #ff9a4d, #ff8a33) !important;
+}
+html.tema-cncuyo .cn-banner-ast {
+    font-size: 18px !important;
+    line-height: 1 !important;
+    color: #0a1020 !important;
+}
+html.tema-cncuyo .cn-banner-icono {
+    width: 38px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html.tema-cncuyo .cn-banner {
+        animation: none !important;
+    }
+}
+
+/* Selector de espacio de trabajo (G54...) arriba a la derecha del visualizador */
+html.tema-cncuyo.dark [data-cn='wcs'] {
+    background: #111b30 !important;
+    border-color: #2a3d63 !important;
+    color: #e8edf5 !important;
+    border-radius: 8px !important;
+}

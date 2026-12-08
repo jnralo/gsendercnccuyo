@@ -256,6 +256,82 @@ export function AppUpdateChip() {
     return button;
 }
 
+type BannerSize = 'full' | 'medium' | 'short' | 'icon';
+const BANNER_WIDTH: Record<BannerSize, number> = { full: 290, medium: 210, short: 130, icon: 40 };
+
+/**
+ * Interfaz nueva: aviso grande y naranja en la barra de arriba, a la izquierda
+ * (entre "Conectar al CNC" y el estado de la máquina). Se achica si no entra.
+ */
+export function AppUpdateBanner() {
+    const update = useUpdateState();
+    const ref = useRef<HTMLButtonElement | null>(null);
+    const [size, setSize] = useState<BannerSize>('full');
+    const visible = Boolean(update.info);
+
+    useEffect(() => {
+        if (!visible) {
+            return undefined;
+        }
+        const measure = () => {
+            const centro = document.querySelector('[data-cn="centro"]');
+            if (!ref.current || !centro) {
+                return;
+            }
+            const free =
+                centro.getBoundingClientRect().left - ref.current.getBoundingClientRect().left - 14;
+            const next: BannerSize =
+                free >= BANNER_WIDTH.full
+                    ? 'full'
+                    : free >= BANNER_WIDTH.medium
+                      ? 'medium'
+                      : free >= BANNER_WIDTH.short
+                        ? 'short'
+                        : 'icon';
+            setSize((prev) => (prev === next ? prev : next));
+        };
+        measure();
+        const timer = setInterval(measure, 1500);
+        window.addEventListener('resize', measure);
+        return () => {
+            clearInterval(timer);
+            window.removeEventListener('resize', measure);
+        };
+    }, [visible]);
+
+    if (!update.info) {
+        return null;
+    }
+    const downloading = update.phase === 'downloading';
+    const ready = update.phase === 'downloaded';
+    const labels: Record<BannerSize, string> = {
+        full: downloading
+            ? `Descargando actualización ${update.percent}%`
+            : ready
+              ? 'Actualización lista para instalar'
+              : 'Nueva actualización disponible',
+        medium: downloading ? `Descargando ${update.percent}%` : ready ? 'Lista para instalar' : 'Nueva actualización',
+        short: downloading ? `${update.percent}%` : ready ? 'Instalar' : 'Actualizar',
+        icon: '',
+    };
+    return (
+        <button
+            ref={ref}
+            type="button"
+            data-cn="banner-actualizacion"
+            onClick={() => (update.hidden ? appUpdate.show() : appUpdate.later())}
+            title={`${labels.full}: CNCuyo Control ${update.info.version}. Tocá para ver.`}
+            className={cx('cn-banner', { 'cn-banner-icono': size === 'icon' })}
+            data-no-translate
+        >
+            <span className="cn-banner-ast" aria-hidden>
+                ✱
+            </span>
+            {labels[size] && <span className="whitespace-nowrap">{labels[size]}</span>}
+        </button>
+    );
+}
+
 /** Notas de la version en texto simple: titulos y vinetas. */
 function Notes({ text }: { text: string }) {
     const lines = text

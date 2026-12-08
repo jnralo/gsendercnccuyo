@@ -61,8 +61,8 @@ export function WorkspaceSelector() {
         workflowState === WORKFLOW_STATE_RUNNING;
 
     return (
-        <div className="absolute top-4 right-4 w-56 flex flex-row items-center justify-end gap-2">
-            <span className="text-gray-400 text-normal">Workspace:</span>
+        <div className="absolute top-4 right-4 w-auto flex flex-row items-center justify-end gap-2">
+            <span className="text-gray-400 text-normal whitespace-nowrap">Workspace:</span>
             <Tooltip content="Select a workspace" side="left">
                 <div>
                     <Select
@@ -71,8 +71,9 @@ export function WorkspaceSelector() {
                         disabled={disabled}
                     >
                         <SelectTrigger
-                            className="max-w-24 h-7 bg-white rounded-md border-solid border border-gray-300"
+                            className="min-w-[6.75rem] w-auto shrink-0 whitespace-nowrap h-7 bg-white rounded-md border-solid border border-gray-300"
                             aria-label="Select workspace"
+                            data-cn="wcs"
                         >
                             <SelectValue placeholder="G54" />
                         </SelectTrigger>

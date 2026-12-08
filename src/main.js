@@ -591,6 +591,20 @@ const main = () => {
                 });
             });
 
+            // Smart: abre la página propia de la placa FluidNC (http://IP) en el navegador.
+            // Solo direcciones de la red local, nunca otra cosa.
+            ipcMain.handle('cncuyo:abrir-web-placa', async (channel, ip) => {
+                const ok =
+                    typeof ip === 'string' &&
+                    /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/.test(ip) &&
+                    ip.split('.').every((n) => Number(n) <= 255);
+                if (!ok) {
+                    return false;
+                }
+                await shell.openExternal(`http://${ip}/`);
+                return true;
+            });
+
             // Abre el texto de la licencia del driver (Silicon Labs pide mostrarla)
             ipcMain.handle('drivers:license', async (channel, driverId) => {
                 const LICENSES = {

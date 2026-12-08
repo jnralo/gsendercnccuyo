@@ -2,6 +2,7 @@
  * Placas FluidNC en la red (CNCuyo Control): busqueda en la red local y copia de
  * archivos a la tarjeta SD por Wi-Fi (servidor web de la placa, puerto 80).
  */
+import dns from 'dns';
 import http from 'http';
 import os from 'os';
 
@@ -74,33 +75,62 @@ export const probeFluidNC = async (ip, timeoutMs = 900) => {
     return info ? { ip, ...info } : null;
 };
 
+/** Resuelve un nombre .local (mDNS, lo anuncia FluidNC) sin quedar esperando. */
+export const resolveLocalName = (name, timeoutMs = 2000) =>
+    new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), timeoutMs);
+        dns.lookup(name, { family: 4 }, (err, address) => {
+            clearTimeout(timer);
+            resolve(err ? null : address);
+        });
+    });
+
 /**
  * Busca placas FluidNC en las redes locales de la PC.
+ * 1) Las IPs conocidas (por ejemplo la que dio la placa por USB), con más paciencia.
+ * 2) El nombre fluidnc.local (y los nombres conocidos) por mDNS: sirve aunque la placa
+ *    esté en otra parte de la red de la casa (repetidores, mesh).
+ * 3) Todas las direcciones de las redes de la PC.
  * @param {string[]} extraIps IPs conocidas que se prueban primero.
+ * @param {string[]} extraNames nombres conocidos (hostname de la placa).
  */
-export const scanFluidNC = async (extraIps = [], { concurrency = 64, timeoutMs = 900 } = {}) => {
-    const targets = new Set(extraIps.filter(Boolean));
+export const scanFluidNC = async (
+    extraIps = [],
+    { concurrency = 64, timeoutMs = 1200, knownTimeoutMs = 2500, extraNames = [] } = {},
+) => {
+    const found = new Map();
+    const add = (result) => {
+        if (result && !found.has(result.ip)) {
+            found.set(result.ip, result);
+        }
+    };
+
+    const known = [...new Set(extraIps.filter(Boolean))];
+    const names = [...new Set(['fluidnc.local', ...extraNames.filter(Boolean).map((n) => (/\./.test(n) ? n : `${n}.local`))])];
+    const resolved = (await Promise.all(names.map((n) => resolveLocalName(n)))).filter(Boolean);
+    const first = [...new Set([...known, ...resolved])];
+    (await Promise.all(first.map((ip) => probeFluidNC(ip, knownTimeoutMs)))).forEach(add);
+
+    const list = [];
     localSubnets().forEach((subnet) => {
         for (let host = 1; host < 255; host++) {
-            targets.add(`${subnet}.${host}`);
+            const ip = `${subnet}.${host}`;
+            if (!first.includes(ip)) {
+                list.push(ip);
+            }
         }
     });
 
-    const list = [...targets];
-    const found = [];
     let index = 0;
     const worker = async () => {
         while (index < list.length) {
             const ip = list[index++];
             // eslint-disable-next-line no-await-in-loop
-            const result = await probeFluidNC(ip, timeoutMs);
-            if (result) {
-                found.push(result);
-            }
+            add(await probeFluidNC(ip, timeoutMs));
         }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
-    return found.sort((a, b) =>
+    return [...found.values()].sort((a, b) =>
         a.ip.localeCompare(b.ip, undefined, { numeric: true }),
     );
 };

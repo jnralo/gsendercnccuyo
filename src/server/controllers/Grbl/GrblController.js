@@ -1350,7 +1350,7 @@ class GrblController {
 					this.command("gcode:stop");
 				}
 			}
-		}, 250);
+		}, this.isNetwork() ? 100 : 250); // por Wi-Fi se pregunta mas seguido: la posicion se ve fluida
 		// Load file if it exists in CNC engine (AKA it was loaded before connection
 	}
 
@@ -2183,7 +2183,8 @@ class GrblController {
 
 				// Seguridad: si la placa todavia no confirmo una orden anterior, los
 				// movimientos manuales no se mandan (llegarian tarde y sin freno)
-				const busy = this.ackWatch.busy(150);
+				// Por Wi-Fi cada confirmacion tarda mas que por USB: margen mas amplio
+				const busy = this.ackWatch.busy(this.isNetwork() ? 400 : 150);
 				if (busy && data.some(isJogLine)) {
 					data = data.filter((line) => !isJogLine(line));
 					log.warn(`Movimiento no enviado: la placa no confirmo "${busy.line}" (${busy.ms} ms)`);

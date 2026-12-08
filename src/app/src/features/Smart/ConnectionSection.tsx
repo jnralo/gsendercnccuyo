@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import cx from 'classnames';
-import { LuRefreshCw, LuWifi, LuX } from 'react-icons/lu';
+import { LuRefreshCw, LuWifi, LuX, LuExternalLink } from 'react-icons/lu';
 
 import { useWorkspaceState } from 'app/hooks/useWorkspaceState';
 
@@ -96,7 +96,7 @@ export function ConnectionSection({ compact }: { compact?: boolean }) {
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                         {smart.boardsScanning
                             ? 'Buscando placas Smart en tu red…'
-                            : 'No se encontraron máquinas. Revisá que la PC y la máquina estén en la misma red Wi-Fi, o escribí la IP.'}
+                            : 'No se encontró ninguna. Revisá que la máquina esté prendida y en el mismo Wi-Fi que la PC. Si la conectás una vez por USB, el programa aprende su IP y la encuentra la próxima vez; también podés escribirla abajo.'}
                     </p>
                 )}
                 {boards.slice(0, compact ? 3 : 6).map((board) => {
@@ -120,6 +120,16 @@ export function ConnectionSection({ compact }: { compact?: boolean }) {
                                 </div>
                             </div>
                             <div className="flex items-center gap-1">
+                                {(board.found || active) && (
+                                    <SmartButton
+                                        small
+                                        title="Abrir la página propia de la placa en el navegador"
+                                        onClick={() => smartActions.abrirWebPlaca(board.ip)}
+                                    >
+                                        <LuExternalLink />
+                                        Web
+                                    </SmartButton>
+                                )}
                                 {active ? (
                                     <SmartButton onClick={() => smartActions.disconnect()}>
                                         Desconectar

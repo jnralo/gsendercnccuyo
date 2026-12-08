@@ -228,6 +228,11 @@ class SerialConnection extends EventEmitter {
             this.port.once('connect', () => {
                 this.connected = true;
                 this.port.setTimeout(0);
+                // Wi-Fi: cada orden y cada "?" sale al instante. Sin esto el sistema junta
+                // los paquetes chicos y espera la confirmacion de la placa (hasta ~200 ms
+                // por orden), y la pantalla se ve atrasada.
+                this.port.setNoDelay(true);
+                this.port.setKeepAlive(true, 5000);
                 if (this.callback) {
                     this.callback();
                     this.callback = null;

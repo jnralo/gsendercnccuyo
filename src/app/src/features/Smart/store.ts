@@ -367,6 +367,15 @@ export const smartActions = {
             }
         }, 30000);
     },
+    /** Abre la página propia de la placa (http://IP) en el navegador. */
+    abrirWebPlaca(ip: string) {
+        const ipc = (window as any).ipcRenderer;
+        if (ipc) {
+            ipc.invoke('cncuyo:abrir-web-placa', ip);
+        } else {
+            window.open(`http://${ip}/`, '_blank', 'noopener');
+        }
+    },
     connectByIp(ip: string) {
         const parts = ip.split('.').map(Number);
         if (parts.length === 4 && parts.every((n) => n >= 0 && n <= 255)) {
