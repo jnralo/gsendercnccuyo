@@ -1400,6 +1400,15 @@ class Visualizer extends Component {
 
     subscribe() {
         const tokens = [
+            // Cambio de interfaz (nueva / clasica): mismos nombres de tema, otros colores
+            pubsub.subscribe('theme:refresh', () => {
+                this.setState(
+                    { currentTheme: getVisualizerTheme(this.state.theme) },
+                    () => {
+                        debouncedThemeChange();
+                    },
+                );
+            }),
             pubsub.subscribe('theme:change', (_msg, themeType) => {
                 const theme = themeType || this.config.get('theme', 'dark');
                 if (theme === this.state.theme) {

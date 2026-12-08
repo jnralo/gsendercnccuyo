@@ -11,10 +11,22 @@ import { useSettings } from '../Config/utils/SettingsContext.tsx';
 import Blocker from './components/Blocker.tsx';
 import { Confirm } from 'app/components/ConfirmationDialog/ConfirmationDialogLib.ts';
 import pubsub from 'pubsub-js';
-import { LuWifi } from 'react-icons/lu';
+import {
+    LuChartColumn,
+    LuCrosshair,
+    LuSlidersHorizontal,
+    LuUsb,
+    LuWifi,
+    LuWrench,
+} from 'react-icons/lu';
 import { useIsSmart, useSmartLayout } from 'app/features/Smart/hooks';
 
-export const NavBar = () => {
+interface NavBarProps {
+    /** Interfaz nueva: lista vertical con iconos de linea; nombres = mostrar el texto */
+    nuevo?: { nombres: boolean };
+}
+
+export const NavBar = ({ nuevo }: NavBarProps = {}) => {
     const { settingsAreDirty, setSettingsAreDirty } = useSettings();
     const simpleMode = useSimpleMode();
     const isSmart = useIsSmart();
@@ -55,6 +67,55 @@ export const NavBar = () => {
             navigate(href);
         }
     };
+    if (nuevo) {
+        const n = (icon: typeof LuWifi) => ({ icon, nombres: nuevo.nombres });
+        return (
+            <nav className="cn-menu-links" data-tour="nav">
+                <NavbarLink
+                    href="/"
+                    label="Carve"
+                    nuevo={n(LuCrosshair)}
+                    onClick={(e) => checkIfNeedsBlock(e, '/')}
+                />
+                {!simpleMode && (
+                    <>
+                        <NavbarLink
+                            href="stats"
+                            label="Stats"
+                            nuevo={n(LuChartColumn)}
+                            onClick={(e) => checkIfNeedsBlock(e, 'stats')}
+                        />
+                        <NavbarLink
+                            href="tools"
+                            label="Tools"
+                            nuevo={n(LuWrench)}
+                            onClick={(e) => checkIfNeedsBlock(e, 'tools')}
+                        />
+                    </>
+                )}
+                {isSmart && smartLayout === 1 && (
+                    <NavbarLink
+                        href="smart"
+                        label="Smart"
+                        nuevo={n(LuWifi)}
+                        onClick={(e) => checkIfNeedsBlock(e, 'smart')}
+                    />
+                )}
+                <NavbarLink
+                    href="drivers"
+                    label="Drivers"
+                    nuevo={n(LuUsb)}
+                    onClick={(e) => checkIfNeedsBlock(e, 'drivers')}
+                />
+                <NavbarLink
+                    href="configuration"
+                    label="Config"
+                    nuevo={n(LuSlidersHorizontal)}
+                />
+            </nav>
+        );
+    }
+
     return (
         <>
             <div

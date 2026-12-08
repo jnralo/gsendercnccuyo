@@ -6,6 +6,8 @@ import { noop } from 'lodash';
 interface NavbarLinkProps {
     href: string;
     icon?: IconType;
+    /** Interfaz nueva: icono de linea y nombre al lado (o solo icono) */
+    nuevo?: { icon: IconType; nombres: boolean };
     svg?: string;
     label: string;
     minimized?: boolean;
@@ -14,6 +16,25 @@ interface NavbarLinkProps {
 
 export function NavbarLink(props: NavbarLinkProps) {
     const onClick = props.onClick || noop;
+    if (props.nuevo) {
+        const Icon = props.nuevo.icon;
+        return (
+            <NavLink
+                onClick={(e) => onClick(e)}
+                to={props.href}
+                title={props.label}
+                data-cn="menu-item"
+                className={({ isActive }: { isActive: boolean }) =>
+                    cn('cn-menu-item', { 'cn-menu-item-on': isActive })
+                }
+            >
+                <Icon className="cn-menu-icon" aria-hidden />
+                {props.nuevo.nombres && (
+                    <span className="cn-menu-label">{props.label}</span>
+                )}
+            </NavLink>
+        );
+    }
     return (
         <NavLink
             onClick={(e) => onClick(e)}

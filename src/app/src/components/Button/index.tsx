@@ -75,6 +75,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                 size={size}
                 disabled={disabled}
                 ref={ref}
+                data-cn-variant={variant || 'secondary'}
                 {...rest}
             >
                 {children ? (

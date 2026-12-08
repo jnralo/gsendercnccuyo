@@ -25,10 +25,18 @@ export function Drivers() {
             switch (result?.status) {
                 case 'ok':
                     toast.success(
-                        'Listo. Desconectá y volvé a conectar el cable USB de la máquina.',
+                        result.reboot
+                            ? 'Driver instalado. Reiniciá la computadora y después conectá la máquina.'
+                            : 'Listo. Desconectá y volvé a conectar el cable USB de la máquina.',
                         { position: 'bottom-right' },
                     );
                     controller.listPorts();
+                    break;
+                case 'cancelled':
+                    toast.info(
+                        'Se canceló el permiso de administrador. Para instalar el driver, tocá "Sí" cuando Windows lo pida.',
+                        { position: 'bottom-right' },
+                    );
                     break;
                 case 'missing':
                     toast.info(
@@ -123,6 +131,11 @@ export function Drivers() {
                                 <li>Placas: {driver.boards}</li>
                                 <li>{driver.usbIds}</li>
                             </ul>
+                            {driver.license && (
+                                <p className="text-xs text-gray-500 dark:text-gray-400">
+                                    Al instalarlo aceptás la licencia de {driver.license}.
+                                </p>
+                            )}
                             <div className="flex gap-2 mt-auto pt-2">
                                 {driver.hasInstaller && (
                                     <Button
@@ -134,6 +147,20 @@ export function Drivers() {
                                             ? 'Instalando...'
                                             : 'Instalar driver'}
                                     </Button>
+                                )}
+                                {driver.license && canInstall && (
+                                    <button
+                                        type="button"
+                                        className="inline-flex items-center px-2 py-2 text-xs text-gray-500 underline dark:text-gray-400"
+                                        onClick={() =>
+                                            (window as any).ipcRenderer.invoke(
+                                                'drivers:license',
+                                                driver.id,
+                                            )
+                                        }
+                                    >
+                                        Licencia de {driver.license}
+                                    </button>
                                 )}
                                 <a
                                     href={driver.url}

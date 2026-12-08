@@ -84,6 +84,12 @@ const externalRendererUrl = process.env.NODE_ENV === 'development'
 // propio aviso de versiones nuevas (electron-app/updater.js) con GitHub Releases.
 const AUTO_UPDATE_ENABLED = false;
 
+// Carpeta con los drivers USB incluidos (electron-build/drivers al compilar)
+const driversFolder = () =>
+    app.isPackaged
+        ? path.join(process.resourcesPath, 'drivers')
+        : path.join(__dirname, '..', '..', 'electron-build', 'drivers');
+
 const main = () => {
     // https://github.com/electron/electron/blob/master/docs/api/app.md#apprequestsingleinstancelock
     const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -229,9 +235,9 @@ const main = () => {
                     if (isBindingError) {
                         log.warn('Remote mode binding failed — remote config has been reset.');
                         dialog.showMessageBoxSync(null, {
-                            title: 'Remote Mode Configuration Error',
-                            message: 'CNCuyo Control could not connect to the configured remote address.',
-                            detail: 'Remote mode has been disabled and the configuration has been reset. Please restart CNCuyo Control.',
+                            title: 'Control desde el celular',
+                            message: 'La computadora ya no tiene la dirección de red que estaba guardada para el control desde el celular (pasa cuando cambia el Wi-Fi o el router le da otra).',
+                            detail: 'Se apagó el control desde el celular. Abrí CNCuyo Control de nuevo y volvé a activarlo eligiendo la dirección actual.',
                         });
                     } else {
                         log.error('Unexpected server startup error:', error);
@@ -460,31 +466,69 @@ const main = () => {
             // Instalador de drivers USB (solo Windows). Los archivos permitidos son una lista
             // fija: el renderer solo pasa un id, nunca una ruta.
             ipcMain.handle('drivers:install', async (channel, driverId) => {
+                // exe: instalador del fabricante (con su ventana).
+                // inf: paquete de driver que se instala con pnputil de Windows.
                 const DRIVER_INSTALLERS = {
-                    ch340: 'CH341SER.EXE',
-                    cp210x: 'CP210xVCPInstaller_x64.exe',
-                    ftdi: 'FTDI_CDM_Setup.exe',
+                    ch340: { exe: 'CH341SER.EXE' },
+                    cp210x: { inf: path.join('cp210x', 'silabser.inf') },
                 };
 
                 if (process.platform !== 'win32') {
                     return { status: 'unsupported' };
                 }
 
-                const fileName = DRIVER_INSTALLERS[driverId];
-                if (!fileName) {
-                    return { status: 'unknown' };
+                const entry = DRIVER_INSTALLERS[driverId];
+                if (!entry) {
+                    return { status: 'missing' };
                 }
 
-                const driversDir = app.isPackaged
-                    ? path.join(process.resourcesPath, 'drivers')
-                    : path.join(__dirname, '..', '..', 'electron-build', 'drivers');
-                const installerPath = path.join(driversDir, fileName);
-
+                const installerPath = path.join(driversFolder(), entry.exe || entry.inf);
                 if (!fs.existsSync(installerPath)) {
-                    return { status: 'missing', fileName };
+                    return { status: 'missing', fileName: entry.exe || entry.inf };
                 }
 
-                const escapedPath = installerPath.replace(/'/g, "''");
+                const q = (value) => `'${String(value).replace(/'/g, "''")}'`;
+                // Start-Process con RunAs pide permiso de administrador (UAC).
+                // pnputil: 259 = sin placa conectada para actualizar, 3010 = pide reiniciar.
+                const command = entry.exe
+                    ? `$ErrorActionPreference='Stop'; Start-Process -FilePath ${q(installerPath)} -Verb RunAs -Wait`
+                    : `$ErrorActionPreference='Stop'; $pn = Join-Path $env:SystemRoot 'Sysnative\\pnputil.exe'; if (-not (Test-Path $pn)) { $pn = Join-Path $env:SystemRoot 'System32\\pnputil.exe' }; $p = Start-Process -FilePath $pn -ArgumentList @('/add-driver', ${q(`"${installerPath}"`)}, '/install') -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode`;
+
+                return new Promise((resolve) => {
+                    execFile(
+                        'powershell.exe',
+                        ['-NoProfile', '-NonInteractive', '-Command', command],
+                        { windowsHide: true },
+                        (error, stdout, stderr) => {
+                            const code = error ? error.code : 0;
+                            const text = `${stderr || ''} ${error?.message || ''}`;
+                            if (!error || (entry.inf && (code === 259 || code === 3010))) {
+                                log.info(`Driver ${driverId} instalado (código ${code}).`);
+                                resolve({ status: 'ok', reboot: code === 3010 });
+                                return;
+                            }
+                            log.error(`Driver ${driverId}: código ${code}. ${text}`);
+                            if (/cancel/i.test(text)) {
+                                resolve({ status: 'cancelled' });
+                                return;
+                            }
+                            resolve({
+                                status: 'error',
+                                message: entry.inf
+                                    ? `Windows respondió con el código ${code}.`
+                                    : 'El instalador terminó con error.',
+                            });
+                        },
+                    );
+                });
+            });
+
+            // Control remoto (celular): tipo de red de Windows. En una red "Pública"
+            // Windows no deja que otros equipos entren al programa.
+            ipcMain.handle('remote:perfil-red', async () => {
+                if (process.platform !== 'win32') {
+                    return { ok: false };
+                }
                 return new Promise((resolve) => {
                     execFile(
                         'powershell.exe',
@@ -492,21 +536,72 @@ const main = () => {
                             '-NoProfile',
                             '-NonInteractive',
                             '-Command',
-                            `Start-Process -FilePath '${escapedPath}' -Verb RunAs -Wait`,
+                            '[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-NetConnectionProfile | ForEach-Object { "$($_.Name)|$($_.NetworkCategory)" }) -join "`n"',
                         ],
-                        (error) => {
+                        { windowsHide: true },
+                        (error, stdout) => {
                             if (error) {
-                                log.error(error);
-                                resolve({
-                                    status: 'error',
-                                    message: String(error.message || error),
-                                });
+                                log.warn(`No se pudo leer el tipo de red: ${error.message}`);
+                                resolve({ ok: false });
                                 return;
                             }
-                            resolve({ status: 'ok' });
+                            const redes = String(stdout || '')
+                                .split(/\r?\n/)
+                                .map((line) => line.trim())
+                                .filter(Boolean)
+                                .map((line) => {
+                                    const [nombre, tipo] = line.split('|');
+                                    return { nombre, tipo };
+                                });
+                            resolve({ ok: true, redes });
                         },
                     );
                 });
+            });
+
+            // Control remoto: deja entrar al programa desde la red de casa/taller
+            // (perfil Privado y Dominio, nunca Público). Borra antes las reglas viejas del
+            // programa, por si alguien tocó "Cancelar" en el aviso del firewall y quedó bloqueado.
+            ipcMain.handle('remote:firewall', async () => {
+                if (process.platform !== 'win32') {
+                    return { status: 'unsupported' };
+                }
+                const exe = process.execPath.replace(/'/g, "''");
+                const cmd = [
+                    `netsh advfirewall firewall delete rule name=all dir=in program="${exe}"`,
+                    `netsh advfirewall firewall add rule name="CNCuyo Control (control remoto)" dir=in action=allow program="${exe}" enable=yes profile=private,domain`,
+                ].join(' & ');
+                const command = `$ErrorActionPreference='Stop'; $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c ${cmd}' -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode`;
+                return new Promise((resolve) => {
+                    execFile(
+                        'powershell.exe',
+                        ['-NoProfile', '-NonInteractive', '-Command', command],
+                        { windowsHide: true },
+                        (error, stdout, stderr) => {
+                            if (!error) {
+                                log.info('Firewall: regla del control remoto creada.');
+                                resolve({ status: 'ok' });
+                                return;
+                            }
+                            const text = `${stderr || ''} ${error.message || ''}`;
+                            log.error(`Firewall: ${text}`);
+                            resolve({ status: /cancel/i.test(text) ? 'cancelled' : 'error' });
+                        },
+                    );
+                });
+            });
+
+            // Abre el texto de la licencia del driver (Silicon Labs pide mostrarla)
+            ipcMain.handle('drivers:license', async (channel, driverId) => {
+                const LICENSES = {
+                    cp210x: path.join('cp210x', 'SLAB_License_Agreement_VCP_Windows.txt'),
+                };
+                const file = LICENSES[driverId] && path.join(driversFolder(), LICENSES[driverId]);
+                if (!file || !fs.existsSync(file)) {
+                    return false;
+                }
+                await shell.openPath(file);
+                return true;
             });
 
             ipcMain.handle('get-windows-registry', async (channel) => {

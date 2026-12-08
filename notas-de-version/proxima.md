@@ -1,5 +1,8 @@
 <!-- Cambios en prueba para la próxima versión pública. Al publicarla, renombrar a <versión>.md -->
 ## Novedades
+- **Interfaz nueva:** colores de CNC Cuyo (azul oscuro, azul claro y naranja), letra Inter, íconos de línea, estado de la máquina en una pastilla y menú lateral con nombres, que se pueden ocultar con un botón. Solo cambia cómo se ve: los botones hacen lo mismo de siempre. Para volver a la de antes: Configuración › Básico › Opciones de interfaz › "Interfaz clásica".
+- **Drivers incluidos:** el CH340 (placas Arduino) y el CP210x (placas con ESP32) se instalan desde la pantalla Drivers con un clic, sin internet. Windows pide permiso de administrador.
+- **Control desde el celular:** la ventana ahora está en español, elige sola la dirección de la red del taller y avisa cuando todavía no está activo (hay que tocar Guardar para que el programa se reinicie). Si el celular no entra, tiene un botón para darle permiso en el firewall de Windows y avisa si la red está marcada como Pública.
 - **Wi-Fi de la placa (Smart / FluidNC):** después de elegir la red, el programa espera a que la placa se reinicie y vuelve a leer su estado. Muestra "Conectándose…" y después la IP. Si no pudo entrar, explica por qué (contraseña o red que no encuentra) en vez de quedarse en "Leyendo el estado del Wi-Fi…".
 - Compatible con FluidNC 4.
 - Si la placa no puede entrar a la red, el programa lee su registro de arranque y muestra el motivo: contraseña rechazada, red que no encuentra, seguridad del router (WPA3) o señal débil o red en malla. También muestra el detalle que dio la placa.

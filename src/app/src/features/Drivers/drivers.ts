@@ -1,8 +1,9 @@
 // Drivers USB de las placas que usan las máquinas CNC.
 //
 // `installer`: id que entiende el proceso principal de Electron ('drivers:install', ver main.js).
-// Los archivos instaladores viven en electron-build/drivers/ y se copian a la carpeta
-// "drivers" de la aplicación al compilar (ver electron-build/drivers/LEEME.txt).
+// Los instaladores viven en electron-build/drivers/ y se copian a la carpeta
+// "drivers" de la aplicación al compilar (ver electron-build/drivers/LEEME.txt):
+// CH340 con el instalador de WCH y CP210x con el paquete universal de Silicon Labs.
 // Si el instalador no está incluido, la pantalla ofrece ir al sitio del fabricante.
 
 export interface DriverInfo {
@@ -16,6 +17,8 @@ export interface DriverInfo {
     manufacturerHints: string[];
     /** true si hay instalador incluido en el programa para este driver */
     hasInstaller: boolean;
+    /** Licencia del fabricante que hay que mostrar antes de instalar */
+    license?: string;
     url: string;
 }
 
@@ -42,6 +45,7 @@ export const DRIVERS: DriverInfo[] = [
             'Lo usan muchas placas de desarrollo y controladoras GRBL más nuevas.',
         manufacturerHints: ['silicon labs', 'silabs', '10c4'],
         hasInstaller: true,
+        license: 'Silicon Labs',
         url: 'https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers',
     },
     {
@@ -51,9 +55,9 @@ export const DRIVERS: DriverInfo[] = [
         boards: 'Placas y cables USB-serie con chip FTDI',
         usbIds: 'USB 0403:6001',
         description:
-            'Usado en cables y placas de mayor calidad. Windows suele instalarlo solo por Windows Update.',
+            'Usado en cables y placas de mayor calidad. Windows lo instala solo por Windows Update; si no aparece, bajalo del sitio del fabricante.',
         manufacturerHints: ['ftdi', '0403'],
-        hasInstaller: true,
+        hasInstaller: false,
         url: 'https://ftdichip.com/drivers/vcp-drivers/',
     },
     {

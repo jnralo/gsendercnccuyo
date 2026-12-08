@@ -174,6 +174,8 @@ const MachineStatus: React.FC<MachineStatusProps> = ({
             >
                 <SmallUnlockButton />
                 <div
+                    data-cn="estado"
+                    data-cn-estado={displayActiveState || 'Disconnected'}
                     className={cx(
                         'transition-colors duration-100 ease-in-out flex max-sm:w-40 max-sm:text-normal w-72 h-[60px] justify-between items-center [clip-path:_polygon(0%_0%,_100%_0%,_85%_100%,_15%_100%)]',
                         {

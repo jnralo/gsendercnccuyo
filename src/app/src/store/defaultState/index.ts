@@ -177,6 +177,10 @@ const defaultState: State = {
         notifications: [],
         toastDuration: 0,
         enableDarkMode: false,
+        // Interfaz nueva de CNC Cuyo por defecto; en Configuracion se puede volver a la clasica
+        cncuyoInterfazClasica: false,
+        cncuyoTemaInicial: false,
+        cncuyoMenuNombres: true,
         // CNCuyo Control: deben estar aca para que se guarden entre sesiones
         cncuyoSetupDone: false,
         language: 'es',

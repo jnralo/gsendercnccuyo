@@ -105,6 +105,12 @@ export interface Workspace {
     notifications: Notification[];
     toastDuration: number;
     enableDarkMode: boolean;
+    // Interfaz: false = nueva de CNC Cuyo (por defecto), true = la clasica de antes
+    cncuyoInterfazClasica?: boolean;
+    // Ya se aplico el modo oscuro la primera vez que se abrio la interfaz nueva
+    cncuyoTemaInicial?: boolean;
+    // Menu lateral de la interfaz nueva: con nombres (true) o solo iconos
+    cncuyoMenuNombres?: boolean;
     accessibility: {
         statusAnnouncements: boolean;
         jobProgressAnnouncements: boolean;

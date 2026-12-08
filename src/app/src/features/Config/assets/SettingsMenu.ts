@@ -320,6 +320,13 @@ export const SettingsMenu: SettingsMenuSection[] = [
 				label: "UI Options",
 				settings: [
 					{
+						label: "Interfaz clásica",
+						key: "workspace.cncuyoInterfazClasica",
+						description:
+							"Activalo para volver a la apariencia anterior del programa. Apagado: interfaz nueva de CNC Cuyo (azul y naranja, letra Inter e íconos de línea). Solo cambia cómo se ve.",
+						type: "boolean",
+					},
+					{
 						label: "Dark mode",
 						key: "workspace.enableDarkMode",
 						description:

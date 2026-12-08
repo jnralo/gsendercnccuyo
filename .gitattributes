@@ -2,3 +2,6 @@
 * text=auto eol=lf
 
 cypress/dashboard/report/index.html merge=ours
+
+# Drivers del fabricante: guardar byte por byte (la firma .cat verifica el .inf exacto)
+electron-build/drivers/** -text

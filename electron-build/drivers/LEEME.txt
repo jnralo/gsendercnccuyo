@@ -1,11 +1,17 @@
-Instaladores de drivers USB que se incluyen en el programa (carpeta "drivers" de la aplicación).
+Drivers USB que se incluyen en el programa (carpeta "drivers" de la aplicación).
+La pantalla "Drivers" los instala con un clic (ver src/main.js, 'drivers:install').
 
-Poner acá los instaladores oficiales, con EXACTAMENTE estos nombres
-(son los que busca la pantalla "Drivers", ver src/main.js, 'drivers:install'):
+  CH341SER.EXE   -> WCH CH340/CH341. Instalador oficial de WCH, se abre su ventana.
+                    https://www.wch-ic.com/downloads/CH341SER_EXE.html
+  cp210x/        -> Silicon Labs CP210x, paquete "Universal Windows Driver" SIN MODIFICAR
+                    (Windows 10 1803 y posteriores, Windows 11). Se instala con
+                    pnputil /add-driver silabser.inf /install (pide administrador).
+                    La licencia (SLAB_License_Agreement_VCP_Windows.txt) se muestra
+                    desde la pantalla Drivers. No modificar el .inf ni los .sys:
+                    lo prohíbe la licencia y rompe la firma (.cat).
+                    https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers
 
-  CH341SER.EXE                  -> WCH CH340/CH341   https://www.wch-ic.com/downloads/CH341SER_EXE.html
-  CP210xVCPInstaller_x64.exe    -> Silicon Labs      https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers
-  FTDI_CDM_Setup.exe            -> FTDI              https://ftdichip.com/drivers/vcp-drivers/
+FTDI no se incluye: Windows lo instala solo por Windows Update.
 
-Antes de incluir cada uno, revisar la licencia de redistribución del fabricante.
-Si falta un archivo, la pantalla avisa y ofrece ir al sitio del fabricante.
+Para actualizar un driver, reemplazar los archivos por la versión nueva del fabricante
+con los mismos nombres.
