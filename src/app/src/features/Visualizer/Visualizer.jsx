@@ -919,6 +919,26 @@ class Visualizer extends Component {
         return null;
     }
 
+    /**
+     * Interfaz nueva: lleva la vista elegida (arriba, 3D, frente, costados) al centro
+     * del archivo o, sin archivo, de la mesa entera. Se llama con la cámara ya ubicada
+     * respecto del origen.
+     */
+    aplicarCentro() {
+        const vista = temaNuevo() && !this.props.isSecondary ? this.centroVista() : null;
+        if (!vista || !this.controls || !this.camera) {
+            return;
+        }
+        const { centro, mesa } = vista;
+        const c = new THREE.Vector3(centro.x, centro.y, 0);
+        this.controls.target.copy(c);
+        this.camera.position.add(c);
+        if (mesa && this.viewport) {
+            // Mesa con un margen para ver los números de los bordes
+            this.viewport.set(mesa.ancho * 1.25 + 120, mesa.fondo * 1.25 + 120, c.clone());
+        }
+    }
+
     /** Al cambiar entre interfaz nueva y clásica se cambia también la forma de girar. */
     actualizarControles() {
         if (!this.controls || !this.camera || !this.renderer) {
@@ -3361,20 +3381,7 @@ class Visualizer extends Component {
         this.camera.position.set(0, 0, CAMERA_DISTANCE);
 
         // Interfaz nueva: centrada en el archivo o, sin archivo, en la mesa entera
-        const vista = temaNuevo() && !this.props.isSecondary ? this.centroVista() : null;
-        if (vista && this.controls) {
-            const { centro, mesa } = vista;
-            this.controls.target.set(centro.x, centro.y, 0);
-            this.camera.position.set(centro.x, centro.y, CAMERA_DISTANCE);
-            if (mesa && this.viewport) {
-                // Mesa con un margen para ver los números de los bordes
-                this.viewport.set(
-                    mesa.ancho * 1.25 + 120,
-                    mesa.fondo * 1.25 + 120,
-                    new THREE.Vector3(centro.x, centro.y, 0),
-                );
-            }
-        }
+        this.aplicarCentro();
 
         if (this.viewport) {
             this.viewport.update();
@@ -3396,6 +3403,7 @@ class Visualizer extends Component {
             -CAMERA_DISTANCE,
             CAMERA_DISTANCE,
         );
+        this.aplicarCentro();
 
         if (this.viewport) {
             this.viewport.update();
@@ -3413,6 +3421,7 @@ class Visualizer extends Component {
 
         this.camera.up.set(0, 0, 1);
         this.camera.position.set(0, -CAMERA_DISTANCE, 0);
+        this.aplicarCentro();
 
         if (this.viewport) {
             this.viewport.update();
@@ -3430,6 +3439,7 @@ class Visualizer extends Component {
 
         this.camera.up.set(0, 0, 1);
         this.camera.position.set(-CAMERA_DISTANCE, 0, 0);
+        this.aplicarCentro();
 
         if (this.viewport) {
             this.viewport.update();
@@ -3446,6 +3456,7 @@ class Visualizer extends Component {
 
         this.camera.up.set(0, 0, 1);
         this.camera.position.set(CAMERA_DISTANCE, 0, 0);
+        this.aplicarCentro();
 
         if (this.viewport) {
             this.viewport.update();
