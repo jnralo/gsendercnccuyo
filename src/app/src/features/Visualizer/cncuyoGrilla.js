@@ -59,11 +59,15 @@ const borde = (x0, x1, y0, y1, color, opacity) =>
         opacity,
     );
 
-const ejes = (largo, alto, colores) => {
+const ejes = (largo, alto, colores, letras = true) => {
     const g = new THREE.Group();
     g.add(lineas([0, 0, 0, largo, 0, 0], colores.x, 0.95));
     g.add(lineas([0, 0, 0, 0, largo, 0], colores.y, 0.95));
     g.add(lineas([0, 0, 0, 0, 0, alto], colores.z, 0.95));
+    if (!letras) {
+        // Las letras las dibuja la capa 2D (tamaño fijo en pantalla)
+        return g;
+    }
     const size = 12;
     const etiqueta = (text, x, y, z, color) =>
         new TextSprite({ x, y, z, size, text, color, opacity: 0.9 });
@@ -101,6 +105,104 @@ const cota = (desde, hasta, texto, color, size) => {
 };
 
 const redondear = (n) => Math.round(n * 10) / 10;
+
+/** En la vista 'mesa' los números van en la capa 2D (ver dibujarNumerosMesa). */
+const NUMEROS_EN_PANTALLA = true;
+
+/** Color de three.js (número o texto) como color de CSS. */
+const colorCss = (color) => {
+    try {
+        return `#${new THREE.Color(color).getHexString()}`;
+    } catch (e) {
+        return String(color);
+    }
+};
+
+const prepararCapa = (canvas, ancho, alto) => {
+    const ctx = canvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(ancho * dpr) || canvas.height !== Math.round(alto * dpr)) {
+        canvas.width = Math.round(ancho * dpr);
+        canvas.height = Math.round(alto * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, ancho, alto);
+    return ctx;
+};
+
+/**
+ * Vista 'mesa': números de los bordes y letras de los ejes con tamaño fijo en
+ * pantalla, en cualquier ángulo. proyectar(x, y, z) devuelve { x, y, visible } en px.
+ */
+export function dibujarNumerosMesa(canvas, { ancho, alto, proyectar, mesa, imperial, colores, largoEjes, altoEjes }) {
+    const css = { x: colorCss(colores.x), y: colorCss(colores.y), z: colorCss(colores.z) };
+    const ctx = prepararCapa(canvas, ancho, alto);
+    const unidad = imperial ? 25.4 : 1;
+    const base = imperial ? 25.4 * 4 : 100;
+    const dentro = (p) => p.visible && p.x > -20 && p.x < ancho + 20 && p.y > -20 && p.y < alto + 20;
+    const largoPx = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+
+    ctx.font = '600 11px "Inter CNCuyo", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Paso de los números según el zoom, para que no se amontonen
+    const paso = (largo, minimo, a, b) => {
+        const pa = proyectar(...a);
+        const pb = proyectar(...b);
+        if (!pa.visible || !pb.visible) {
+            return base;
+        }
+        const porPaso = (largoPx(pa, pb) / largo) * base;
+        const k = [1, 2, 5, 10, 20, 50].find((m) => porPaso * m >= minimo) || 50;
+        return base * k;
+    };
+
+    // Rótulo a un costado del borde, alejándose de la mesa
+    const rotulo = (texto, punto, afuera, color) => {
+        const p = proyectar(...punto);
+        const q = proyectar(...afuera);
+        if (!dentro(p) || !q.visible) {
+            return;
+        }
+        const d = largoPx(p, q) || 1;
+        const sep = 11 + Math.abs((q.x - p.x) / d) * ctx.measureText(texto).width * 0.5;
+        ctx.fillStyle = color;
+        ctx.fillText(texto, p.x + ((q.x - p.x) / d) * sep, p.y + ((q.y - p.y) / d) * sep);
+    };
+
+    const texto = (v) => String(Math.round((v / unidad) * 100) / 100);
+    ctx.globalAlpha = 0.8;
+    const pasoX = paso(mesa.ancho, 42, [0, 0, 0], [mesa.ancho, 0, 0]);
+    for (let x = pasoX; x <= mesa.ancho + 1e-6; x += pasoX) {
+        rotulo(texto(x), [x, 0, 0], [x, -10, 0], css.x);
+    }
+    const pasoY = paso(mesa.fondo, 26, [0, 0, 0], [0, mesa.fondo, 0]);
+    for (let y = pasoY; y <= mesa.fondo + 1e-6; y += pasoY) {
+        rotulo(texto(y), [0, y, 0], [-10, y, 0], css.y);
+    }
+
+    // Letras de los ejes, en la punta de cada eje
+    ctx.globalAlpha = 0.95;
+    ctx.font = '700 12px "Inter CNCuyo", "Segoe UI", sans-serif';
+    const letra = (nombre, punta, color) => {
+        const o = proyectar(0, 0, 0);
+        const p = proyectar(...punta);
+        if (!dentro(p) || !o.visible) {
+            return;
+        }
+        const d = largoPx(o, p);
+        const ux = d > 1 ? (p.x - o.x) / d : 0;
+        const uy = d > 1 ? (p.y - o.y) / d : -1;
+        ctx.fillStyle = color;
+        ctx.fillText(nombre, p.x + ux * 9, p.y + uy * 9);
+    };
+    letra('X', [largoEjes, 0, 0], css.x);
+    letra('Y', [0, largoEjes, 0], css.y);
+    letra('Z', [0, 0, altoEjes], css.z);
+    ctx.globalAlpha = 1;
+    return true;
+}
 
 /**
  * Arma la grilla nueva.
@@ -168,9 +270,11 @@ export function crearGrillaNueva({ vista, imperial, mm, bbox, colores }) {
     grupo.add(grilla(0, ancho, 0, fondo, fina, colores.grilla, suave ? 0.06 : 0.1));
     grupo.add(grilla(0, ancho, 0, fondo, gruesa, colores.grilla, suave ? 0.12 : 0.22));
     grupo.add(borde(0, ancho, 0, fondo, colores.grilla, suave ? 0.3 : 0.45));
-    grupo.add(ejes(largoEjes, largoEjes * 1.6, colores));
+    // Números y letras de los ejes: en 'mesa' los dibuja la capa 2D con tamaño fijo
+    // en pantalla (se leen igual con la mesa entera a la vista o con mucho zoom)
+    grupo.add(ejes(largoEjes, largoEjes * 1.6, colores, vista !== 'mesa'));
 
-    if (vista === 'mesa') {
+    if (vista === 'mesa' && !NUMEROS_EN_PANTALLA) {
         const size = imperial ? 25.4 * 0.45 : 11;
         for (let x = gruesa; x <= ancho + 1e-6; x += gruesa) {
             numeros.add(
@@ -212,14 +316,7 @@ export function crearGrillaNueva({ vista, imperial, mm, bbox, colores }) {
  * de la mesa. Devuelve false si la vista no está de arriba (no se dibujan reglas).
  */
 export function dibujarReglas(canvas, { ancho, alto, proyectar, imperial, herramienta, oscuro }) {
-    const ctx = canvas.getContext('2d');
-    const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(ancho * dpr) || canvas.height !== Math.round(alto * dpr)) {
-        canvas.width = Math.round(ancho * dpr);
-        canvas.height = Math.round(alto * dpr);
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, ancho, alto);
+    const ctx = prepararCapa(canvas, ancho, alto);
 
     const o = proyectar(0, 0);
     const px = proyectar(100, 0);

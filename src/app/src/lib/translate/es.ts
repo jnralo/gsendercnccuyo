@@ -95,6 +95,10 @@ export const ES: Record<string, string> = {
     Max: 'Máx',
     Left: 'Izquierda',
     Right: 'Derecha',
+    // Vista del visualizador (cubo de vistas)
+    Top: 'Arriba',
+    Front: 'Frente',
+    Free: 'Libre',
     Down: 'Abajo',
     Forward: 'Adelante',
     Reverse: 'Reversa',
@@ -967,7 +971,7 @@ export const ES: Record<string, string> = {
     'All your current settings will be replaced. Are you sure you want to import your settings on CNCuyo Control?':
         'Se van a reemplazar todos tus ajustes actuales. ¿Seguro que querés importar tus ajustes en CNCuyo Control?',
     'The firmware CNCuyo Control will resort to using if automatic detection fails.':
-        'El firmware que usa CNCuyo Control si falla la detección automática.',
+        'Grbl y FluidNC se detectan solos al conectar. Este es el que usa CNCuyo Control si la detección falla.',
     'Choose how often CNCuyo Control will backup your settings. Useful in case you need to revert them in the future.':
         'Cada cuánto CNCuyo Control guarda una copia de tus ajustes, por si necesitás volver atrás.',
 };

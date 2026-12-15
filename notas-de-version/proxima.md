@@ -5,6 +5,9 @@
 - **Búsqueda de máquinas en la red mejorada:** detección por nombre de red (mDNS) y tiempos de espera adaptados a placas en redes con repetidores o mesh.
 - **Acceso directo a la interfaz web de la placa:** botón "Abrir interfaz web" en Smart para abrir la página propia de la placa FluidNC en el navegador.
 - **Visualizador renovado:** tres vistas que se eligen con un clic: Mesa (grilla del tamaño real de la máquina según el modelo elegido), Trabajo (grilla y medidas del archivo cargado) y Reglas (vista superior con reglas en milímetros y la posición de la fresa).
+- **Navegación del visualizador más simple:** arranca en vista superior (X horizontal, Y vertical) y gira sin perder la horizontal de la mesa, al estilo de los programas de diseño 3D. Doble clic para volver a la vista superior.
+- **Vinculación del pendant inalámbrico desde el programa:** botón "Vincular pendant" en Smart que pone la placa en modo vinculación con cuenta regresiva y confirmación.
+- **Compatibilidad con FluidNC:** FluidNC se puede elegir como firmware y el programa lo identifica por su nombre al conectar.
 - **Aviso de actualización destacado:** la notificación de versión nueva pasa a un lugar principal de la barra superior.
 
 ## Mejoras

@@ -2,9 +2,10 @@ import { CSSProperties, JSX, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import cx from 'classnames';
 import { LuRadioTower, LuWifi, LuX } from 'react-icons/lu';
-import { MdSdCard } from 'react-icons/md';
+import { MdSdCard, MdSettingsRemote } from 'react-icons/md';
 
 import { ConnectionSection } from './ConnectionSection';
+import { PendantSection } from './PendantSection';
 import { SdSection } from './SdSection';
 import { WifiSection } from './WifiSection';
 import { useIsSmart, useMachineConnection, useSmartLayout } from './hooks';
@@ -14,12 +15,14 @@ import { LayoutPicker, Notice, ORANGE, SmartCard } from './ui';
 const TABS: { id: SmartTab; label: string; icon: JSX.Element }[] = [
     { id: 'connection', label: 'Conexión', icon: <LuRadioTower /> },
     { id: 'wifi', label: 'Wi-Fi', icon: <LuWifi /> },
+    { id: 'pendant', label: 'Pendant', icon: <MdSettingsRemote /> },
     { id: 'sd', label: 'Tarjeta SD', icon: <MdSdCard /> },
 ];
 
 const TITLES: Record<SmartTab, string> = {
     connection: 'Conexión inalámbrica',
     wifi: 'Wi-Fi de la placa',
+    pendant: 'Pendant inalámbrico',
     sd: 'Tarjeta SD',
 };
 
@@ -31,6 +34,9 @@ function TabBody({ tab, compact }: { tab: SmartTab; compact?: boolean }) {
     }
     if (tab === 'wifi') {
         return <WifiSection compact={compact} />;
+    }
+    if (tab === 'pendant') {
+        return <PendantSection compact={compact} />;
     }
     return <SdSection compact={compact} />;
 }
@@ -65,7 +71,7 @@ export function SmartPage() {
                         Máquina Smart
                     </h1>
                     <p className="text-gray-500 dark:text-gray-400">
-                        Wi-Fi, archivos de la tarjeta SD y conexión inalámbrica
+                        Wi-Fi, pendant, archivos de la tarjeta SD y conexión inalámbrica
                     </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -75,9 +81,14 @@ export function SmartPage() {
             </div>
             <NotSmartNotice />
             <div className="grid min-h-0 flex-1 grid-cols-[1fr_1fr_1.6fr] gap-3 overflow-y-auto max-xl:grid-cols-2">
-                <SmartCard title="Conexión inalámbrica" icon={<LuRadioTower />}>
-                    <ConnectionSection />
-                </SmartCard>
+                <div className="flex min-h-0 flex-col gap-3">
+                    <SmartCard title="Conexión inalámbrica" icon={<LuRadioTower />}>
+                        <ConnectionSection />
+                    </SmartCard>
+                    <SmartCard title="Pendant inalámbrico" icon={<MdSettingsRemote />}>
+                        <PendantSection />
+                    </SmartCard>
+                </div>
                 <SmartCard title="Wi-Fi de la placa" icon={<LuWifi />}>
                     <WifiSection />
                 </SmartCard>
@@ -188,6 +199,9 @@ function SmartDrawer({ rect }: { rect: Rect | null }) {
             </SmartCard>
             <SmartCard title="Wi-Fi de la placa" icon={<LuWifi />} className="shrink-0">
                 <WifiSection compact />
+            </SmartCard>
+            <SmartCard title="Pendant inalámbrico" icon={<MdSettingsRemote />} className="shrink-0">
+                <PendantSection compact />
             </SmartCard>
             <SmartCard title="Tarjeta SD" icon={<MdSdCard />} className="min-h-[380px] shrink-0">
                 <SdSection compact />

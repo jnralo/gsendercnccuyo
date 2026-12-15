@@ -98,6 +98,8 @@ export const METRIC_STEPS = [
 // Controller
 export const GRBL = 'Grbl';
 export const GRBLHAL = 'grblHAL';
+// CNCuyo Control: FluidNC trabaja con el controlador de Grbl (ver server/lib/Connection.js)
+export const FLUIDNC = 'FluidNC';
 export const MARLIN = 'Marlin';
 export const SMOOTHIE = 'Smoothie';
 export const TINYG = 'TinyG';

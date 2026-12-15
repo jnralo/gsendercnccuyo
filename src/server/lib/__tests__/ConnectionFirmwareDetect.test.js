@@ -135,6 +135,30 @@ describe('Connection firmware detection', () => {
         expect(connection.timeout).toBeNull();
     });
 
+    it('uses the Grbl controller in FluidNC mode when FluidNC is the fallback', () => {
+        const { connection } = makeConnection({ defaultFirmware: 'FluidNC' });
+        const found = [];
+        connection.on('firmwareFound', (type) => found.push(type));
+
+        connection.startFirmwareDetection();
+        jest.advanceTimersByTime(INTERVAL * (MAX_ATTEMPTS + 5));
+
+        expect(found).toEqual([GRBL_TYPE]);
+        expect(connection.isFluidNC).toBe(true);
+    });
+
+    it('recognizes a FluidNC greeting on its own', () => {
+        const { connection } = makeConnection({ defaultFirmware: GRBLHAL_TYPE });
+        const found = [];
+        connection.on('firmwareFound', (type) => found.push(type));
+
+        connection.startFirmwareDetection();
+        connection.connectionEventListener.data('[VER:4.0 FluidNC v4.1.1 (esp32-wifi) :]\r\n');
+
+        expect(found).toEqual([GRBL_TYPE]);
+        expect(connection.isFluidNC).toBe(true);
+    });
+
     it('never emits an undefined firmware type', () => {
         const { connection } = makeConnection({ defaultFirmware: undefined });
         const found = [];

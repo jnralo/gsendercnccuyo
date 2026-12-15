@@ -124,6 +124,7 @@ export interface ControllerListeners {
     'fluidnc:sdError': Array<Function>;
     'fluidnc:sdFile': Array<Function>;
     'fluidnc:upload': Array<Function>;
+    'fluidnc:pendant': Array<Function>;
     'fluidnc:scan': Array<Function>;
     'sdcard:files': Array<Function>;
     'sdcard:clear': Array<Function>;
@@ -252,6 +253,7 @@ class Controller {
         'fluidnc:sdError': [],
         'fluidnc:sdFile': [],
         'fluidnc:upload': [],
+        'fluidnc:pendant': [],
         'fluidnc:scan': [],
     };
 

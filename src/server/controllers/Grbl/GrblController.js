@@ -141,6 +141,9 @@ class GrblController {
 
 	smartConsumedOk = false;
 
+	// Igual para el "error:N" de una consulta Smart
+	smartConsumedError = false;
+
 	waitingShown = false;
 
 	connectionEventListener = {
@@ -936,6 +939,17 @@ class GrblController {
 		this.runner.on("error", (res) => {
 			const code = Number(res.message) || undefined;
 			const error = _.find(GRBL_ERRORS, { code: code });
+
+			// El error de una consulta Smart (FluidNC) lo explica la pantalla Smart:
+			// no es de ninguna orden manual ni de la cola, asi que no se muestra
+			// como error de la maquina ni se descuenta de la cola
+			if (this.smartConsumedError) {
+				if (this.smartConsumedError === "loud") {
+					this.emit("serialport:read", res.raw);
+				}
+				this.smartConsumedError = false;
+				return;
+			}
 
 			log.error(`Error occurred at ${Date.now()}`);
 
@@ -2481,6 +2495,15 @@ class GrblController {
 			},
 			"fluidnc:spindleDelayFix": () => {
 				this.smart?.fixSpindleDelay();
+			},
+			"fluidnc:pendantPair": () => {
+				this.smart?.pendantPair();
+			},
+			"fluidnc:pendantCancel": () => {
+				this.smart?.pendantCancel();
+			},
+			"fluidnc:pendantList": () => {
+				this.smart?.pendantList();
 			},
 			"fluidnc:sdUpload": () => {
 				const [files] = args;

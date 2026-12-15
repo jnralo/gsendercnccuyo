@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
 import pubsub from 'pubsub-js';
 import cx from 'classnames';
@@ -26,6 +26,14 @@ export function VistaGrilla() {
         machineProfile?: { name?: string; mm?: { width?: number; depth?: number } };
     };
     const [vista, setVista] = useState<string>(() => store.get(KEY, 'mesa'));
+    const medida = `${workspace.machineProfile?.mm?.width}x${workspace.machineProfile?.mm?.depth}`;
+
+    // Al elegir otro modelo, el visualizador vuelve a dibujar la mesa con su medida
+    useEffect(() => {
+        if (nuevo) {
+            pubsub.publish('cncuyo:mesa');
+        }
+    }, [medida, nuevo]);
 
     if (!nuevo) {
         return null;

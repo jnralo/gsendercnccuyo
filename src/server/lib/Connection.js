@@ -257,10 +257,16 @@ class Connection extends EventEmitter {
         this.stopFirmwareDetection();
 
         // The app always supplies one, but never emit an undefined type.
-        const firmware = this.options.defaultFirmware || GRBL;
+        let firmware = this.options.defaultFirmware || GRBL;
         log.warn(
             `No firmware identified after ${this.count} $I attempts; assuming ${firmware}`,
         );
+        // CNCuyo Control: FluidNC usa el controlador de Grbl con sus ajustes propios
+        // (los mismos que cuando se detecta solo en el saludo de la placa)
+        if (/^fluidnc$/i.test(String(firmware))) {
+            firmware = GRBL;
+            this.isFluidNC = true;
+        }
         this.controllerType = firmware;
         this.emit('firmwareFound', firmware, this.options, this.callback);
     }

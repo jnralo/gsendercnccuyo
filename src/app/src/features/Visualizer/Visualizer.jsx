@@ -57,6 +57,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader';
 import TrackballControls from 'app/lib/three/oldTrackballControls';
+import TurntableControls from 'app/lib/three/TurntableControls';
 import * as WebGL from 'app/lib/three/WebGL';
 
 import _ from 'lodash';
@@ -72,7 +73,13 @@ import LaserPointer from './LaserPointer';
 import GridLine from './GridLine';
 import PivotPoint3 from './PivotPoint3';
 import TextSprite from './TextSprite';
-import { crearGrillaNueva, dibujarReglas, vistaGrilla } from './cncuyoGrilla';
+import {
+    crearGrillaNueva,
+    dibujarNumerosMesa,
+    dibujarReglas,
+    temaNuevo,
+    vistaGrilla,
+} from './cncuyoGrilla';
 import GCodeVisualizer from './GCodeVisualizer';
 import {
     BACKGROUND_PART,
@@ -888,6 +895,53 @@ class Visualizer extends Component {
         }
     }
 
+    /**
+     * Interfaz nueva: centro de lo que hay para mirar (como en la app CAD): el
+     * archivo cargado o, sin archivo, la mesa de la máquina elegida.
+     * Devuelve el centro (en la escena) y el tamaño a encuadrar, o null.
+     */
+    centroVista() {
+        const hayArchivo =
+            this.fileLoaded ||
+            Boolean(this.group && (this.group.getObjectByName('toolpath') || this.hasVisualization()));
+        if (hayArchivo) {
+            // El archivo cargado queda centrado en el origen de la escena
+            return { centro: new THREE.Vector3(0, 0, 0), mesa: null };
+        }
+        const mm = _get(this.machineProfile, 'mm');
+        const p = this.pivotPoint.get();
+        if (mm && Number(mm.width) > 0 && Number(mm.depth) > 0) {
+            return {
+                centro: new THREE.Vector3(mm.width / 2 - p.x, mm.depth / 2 - p.y, -p.z),
+                mesa: { ancho: Number(mm.width), fondo: Number(mm.depth) },
+            };
+        }
+        return null;
+    }
+
+    /** Al cambiar entre interfaz nueva y clásica se cambia también la forma de girar. */
+    actualizarControles() {
+        if (!this.controls || !this.camera || !this.renderer) {
+            return;
+        }
+        const esNueva = this.controls instanceof TurntableControls;
+        if (esNueva === temaNuevo()) {
+            return;
+        }
+        const target = this.controls.target.clone();
+        this.controls.dispose();
+        this.controls = this.createTrackballControls(this.camera, this.renderer.domElement);
+        this.controls.target.copy(target);
+        this.setCameraMode(this.props.state.cameraMode);
+        if (temaNuevo()) {
+            this.toTopView();
+            this.props.actions.camera.toTopView();
+        } else {
+            this.to3DView();
+            this.props.actions.camera.to3DView();
+        }
+    }
+
     /** Interfaz nueva: arma la grilla (mesa / trabajo / reglas) para unas unidades. */
     grillaNueva(units) {
         const { currentTheme } = this.props.state;
@@ -907,13 +961,26 @@ class Visualizer extends Component {
         });
     }
 
+    /** Interfaz nueva: el modelo elegido cambió; se redibuja la mesa con su medida. */
+    cambiarMesa() {
+        const machineProfile = store.get('workspace.machineProfile');
+        if (!machineProfile || !this.group || _isEqual(machineProfile, this.machineProfile)) {
+            return;
+        }
+        this.machineProfile = { ...machineProfile };
+        this.redrawGrids();
+        this.reglasClave = null;
+        if (!this.fileLoaded && !this.props.isSecondary && this.props.cameraPosition === 'Top') {
+            this.toTopView();
+        }
+        this.updateScene({ forceUpdate: true });
+    }
+
     /** Interfaz nueva: cambio de vista de la grilla desde los botones. */
-    cambiarVistaGrilla(vista, anterior) {
+    cambiarVistaGrilla(vista) {
         this.redrawGrids();
         if (vista === 'reglas') {
             this.toTopView();
-        } else if (anterior === 'reglas') {
-            this.to3DView();
         }
         this.reglasClave = null;
         this.updateScene({ forceUpdate: true });
@@ -925,7 +992,9 @@ class Visualizer extends Component {
         if (!canvas) {
             return;
         }
-        const activa = vistaGrilla() === 'reglas' && this.camera && this.renderer && this.group;
+        // 'reglas': reglas en los bordes; 'mesa': números y letras de los ejes
+        const vista = vistaGrilla();
+        const activa = (vista === 'reglas' || vista === 'mesa') && this.camera && this.renderer && this.group;
         if (!activa) {
             if (canvas.style.display !== 'none') {
                 canvas.style.display = 'none';
@@ -942,7 +1011,12 @@ class Visualizer extends Component {
         const p = this.pivotPoint ? this.pivotPoint.get() : { x: 0, y: 0, z: 0 };
         const pos = this.workPosition || {};
         const herramienta = { x: Number(pos.x) || 0, y: Number(pos.y) || 0 };
+        const mm = _get(this.machineProfile, 'mm') || {};
         const clave = [
+            vista,
+            mm.width,
+            mm.depth,
+            this.props.state.units,
             ...this.camera.matrixWorld.elements.map((n) => n.toFixed(3)),
             ...this.camera.projectionMatrix.elements.map((n) => n.toFixed(5)),
             ancho,
@@ -957,12 +1031,40 @@ class Visualizer extends Component {
         }
         this.reglasClave = clave;
         const v = new THREE.Vector3();
-        const proyectar = (x, y) => {
-            v.set(x - p.x, y - p.y, -p.z);
+        const proyectar = (x, y, z = 0) => {
+            v.set(x - p.x, y - p.y, z - p.z);
             this.group.localToWorld(v);
             v.project(this.camera);
-            return { x: ((v.x + 1) / 2) * ancho, y: ((1 - v.y) / 2) * alto };
+            return {
+                x: ((v.x + 1) / 2) * ancho,
+                y: ((1 - v.y) / 2) * alto,
+                visible: v.z > -1 && v.z < 1,
+            };
         };
+        if (vista === 'mesa') {
+            const imperial = this.props.state.units === IMPERIAL_UNITS;
+            const { currentTheme } = this.props.state;
+            const largoEjes = imperial ? 25.4 * 2.5 : 60;
+            const listo = dibujarNumerosMesa(canvas, {
+                ancho,
+                alto,
+                proyectar,
+                mesa: {
+                    ancho: Math.max(50, Number(mm.width) || 400),
+                    fondo: Math.max(50, Number(mm.depth) || 400),
+                },
+                imperial,
+                colores: {
+                    x: currentTheme.get(XAXIS_PART),
+                    y: currentTheme.get(YAXIS_PART),
+                    z: currentTheme.get(ZAXIS_PART),
+                },
+                largoEjes,
+                altoEjes: largoEjes * 1.6,
+            });
+            canvas.style.display = listo ? 'block' : 'none';
+            return;
+        }
         const ok = dibujarReglas(canvas, {
             ancho,
             alto,
@@ -1172,14 +1274,19 @@ class Visualizer extends Component {
     subscribe() {
         const tokens = [
             // Interfaz nueva: botones Mesa / Trabajo / Reglas
+            // Interfaz nueva: se eligió otro modelo de máquina (otra medida de mesa)
+            pubsub.subscribe('cncuyo:mesa', () => {
+                this.cambiarMesa();
+            }),
             pubsub.subscribe('cncuyo:vista', (msg, data) => {
-                const { vista, anterior } = data || {};
-                this.cambiarVistaGrilla(vista, anterior);
+                const { vista } = data || {};
+                this.cambiarVistaGrilla(vista);
             }),
             // Cambio entre interfaz nueva y clásica: la grilla se arma distinto
             pubsub.subscribe('theme:refresh', () => {
                 setTimeout(() => {
                     if (this.group) {
+                        this.actualizarControles();
                         this.redrawGrids();
                         this.reglasClave = null;
                         this.updateScene({ forceUpdate: true });
@@ -2110,7 +2217,8 @@ class Visualizer extends Component {
                     el.style.position = 'relative';
                     el.appendChild(reglas);
                     this.reglasCanvas = reglas;
-                    if (vistaGrilla() === 'reglas') {
+                    // Interfaz nueva: arranca desde arriba (X horizontal, Y vertical)
+                    if (temaNuevo() && !this.props.isSecondary) {
                         this.toTopView();
                     }
 
@@ -2544,11 +2652,24 @@ class Visualizer extends Component {
     }
 
     createTrackballControls(object, domElement) {
-        const controls = new TrackballControls(object, domElement);
+        // Interfaz nueva: giro tipo tocadiscos como en la app CAD (el piso queda horizontal)
+        const nueva = temaNuevo();
+        const controls = nueva
+            ? new TurntableControls(object, domElement)
+            : new TrackballControls(object, domElement);
 
-        controls.rotateSpeed = 1.0;
-        controls.zoomSpeed = 1.2;
-        controls.panSpeed = 0.4;
+        if (nueva) {
+            // Gira alrededor del centro de la vista (al ir a la vista de arriba se
+            // centra en el archivo o en la mesa, como el centro del contenido en la app CAD)
+            controls.onDoubleClick = () => {
+                this.toTopView();
+                this.props.actions.camera.toTopView();
+            };
+        } else {
+            controls.rotateSpeed = 1.0;
+            controls.zoomSpeed = 1.2;
+            controls.panSpeed = 0.4;
+        }
         controls.noZoom = false;
         controls.noPan = false;
 
@@ -2575,9 +2696,12 @@ class Visualizer extends Component {
             animate();
         });
 
-        controls.addEventListener('end', () => {
+        controls.addEventListener('end', (event) => {
             shouldAnimate = false;
-            this.props.actions.camera.toFreeView();
+            // Un clic sin arrastrar (interfaz nueva) no cambia la vista elegida
+            if (event?.moved !== false) {
+                this.props.actions.camera.toFreeView();
+            }
             this.updateScene();
         });
 
@@ -2897,9 +3021,22 @@ class Visualizer extends Component {
                     this.toRightSideView();
                 }
             } else {
-                // if primary, force 3d view (interfaz nueva con "Reglas": desde arriba)
-                if (vistaGrilla() === 'reglas') {
-                    this.toTopView();
+                // if primary, force 3d view (interfaz nueva: desde arriba, salvo que
+                // se haya elegido otra vista con el cubo)
+                if (temaNuevo()) {
+                    const vistas = {
+                        '3D': () => this.to3DView(),
+                        Front: () => this.toFrontView(),
+                        Left: () => this.toLeftSideView(),
+                        Right: () => this.toRightSideView(),
+                    };
+                    const elegida = vistas[this.props.cameraPosition];
+                    if (elegida && vistaGrilla() !== 'reglas') {
+                        elegida();
+                    } else {
+                        this.toTopView();
+                        this.props.actions.camera.toTopView();
+                    }
                 } else {
                     this.props.actions.camera.to3DView();
                 }
@@ -3187,6 +3324,11 @@ class Visualizer extends Component {
         if (vistaGrilla() === 'trabajo') {
             this.redrawGrids();
         }
+        // Interfaz nueva: sin archivo se vuelve a ver la mesa entera desde arriba
+        if (temaNuevo() && shouldZoom && !this.props.isSecondary && this.camera) {
+            this.toTopView();
+            this.props.actions.camera.toTopView();
+        }
         // Update the scene
         this.updateScene();
     }
@@ -3217,6 +3359,22 @@ class Visualizer extends Component {
 
         this.camera.up.set(0, 1, 0);
         this.camera.position.set(0, 0, CAMERA_DISTANCE);
+
+        // Interfaz nueva: centrada en el archivo o, sin archivo, en la mesa entera
+        const vista = temaNuevo() && !this.props.isSecondary ? this.centroVista() : null;
+        if (vista && this.controls) {
+            const { centro, mesa } = vista;
+            this.controls.target.set(centro.x, centro.y, 0);
+            this.camera.position.set(centro.x, centro.y, CAMERA_DISTANCE);
+            if (mesa && this.viewport) {
+                // Mesa con un margen para ver los números de los bordes
+                this.viewport.set(
+                    mesa.ancho * 1.25 + 120,
+                    mesa.fondo * 1.25 + 120,
+                    new THREE.Vector3(centro.x, centro.y, 0),
+                );
+            }
+        }
 
         if (this.viewport) {
             this.viewport.update();

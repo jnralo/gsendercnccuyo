@@ -67,7 +67,18 @@ export interface FoundBoard {
     found?: boolean;
 }
 
-export type SmartTab = 'connection' | 'wifi' | 'sd';
+export type SmartTab = 'connection' | 'wifi' | 'pendant' | 'sd';
+
+/** Vinculacion del pendant inalambrico (ESP-NOW) con la placa. */
+export interface PendantState {
+    /** Pidiendo a la placa que abra la vinculacion */
+    asking: boolean;
+    /** Hora (ms) en que se cierra la ventana de vinculacion; 0 si esta cerrada */
+    until: number;
+    /** Pendants guardados en la placa (MAC); null si la placa no tiene ESP-NOW */
+    list: string[] | null;
+    notice: { kind: 'ok' | 'error' | 'info'; text: string } | null;
+}
 
 export interface SmartState {
     info: SmartInfo | null;
@@ -89,6 +100,7 @@ export interface SmartState {
     boardsScanning: boolean;
     open: boolean;
     tab: SmartTab;
+    pendant: PendantState;
 }
 
 const initialState: SmartState = {
@@ -110,6 +122,7 @@ const initialState: SmartState = {
     boardsScanning: false,
     open: false,
     tab: 'sd',
+    pendant: { asking: false, until: 0, list: null, notice: null },
 };
 
 let state: SmartState = initialState;
@@ -188,6 +201,16 @@ export const wifiFailText = (ssid: string, reason?: string) => {
 let listening = false;
 const uploadTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+interface PendantEvent {
+    error?: string;
+    pairing?: boolean;
+    seconds?: number;
+    cancelled?: boolean;
+    paired?: string;
+    list?: string[] | null;
+    link?: { mac: string; connected: boolean };
+}
+
 export function initSmartListeners() {
     if (listening) {
         return;
@@ -221,6 +244,36 @@ export function initSmartListeners() {
         }
     });
 
+    controller.addListener('fluidnc:pendant', (payload: PendantEvent) => {
+        const pendant = { ...state.pendant };
+        if (payload.error) {
+            pendant.asking = false;
+            pendant.until = 0;
+            pendant.notice = { kind: 'error', text: payload.error };
+        }
+        if (payload.pairing === true) {
+            pendant.asking = false;
+            pendant.until = Date.now() + (payload.seconds || 60) * 1000;
+            pendant.notice = null;
+        }
+        if (payload.pairing === false && payload.cancelled) {
+            pendant.until = 0;
+            pendant.notice = { kind: 'info', text: 'Vinculación cancelada.' };
+        }
+        if (payload.paired) {
+            pendant.until = 0;
+            pendant.notice = {
+                kind: 'ok',
+                text: 'Pendant vinculado. Queda guardado en la placa y en el pendant: la próxima vez se conecta solo.',
+            };
+            toast.success('Pendant vinculado con la máquina', { position: 'bottom-right' });
+        }
+        if (payload.list !== undefined) {
+            pendant.list = payload.list;
+        }
+        setSmartState({ pendant });
+    });
+
     controller.addListener('serialport:close', () => {
         setSmartState({
             info: null,
@@ -233,6 +286,7 @@ export function initSmartListeners() {
             opening: null,
             wifiScanning: false,
             sdLoading: false,
+            pendant: { asking: false, until: 0, list: null, notice: null },
         });
     });
 
@@ -390,6 +444,42 @@ export const smartActions = {
     switchToWifi(ip: string) {
         pubsub.publish('cncuyo:disconnect');
         setTimeout(() => smartActions.connectByIp(ip), 1500);
+    },
+    /** Abre la vinculacion del pendant en la placa ($ESPNow/Pair) por 60 segundos. */
+    pendantPair() {
+        setSmartState({ pendant: { ...state.pendant, asking: true, notice: null } });
+        controller.command('fluidnc:pendantPair');
+        // Por si la placa no contesta
+        setTimeout(() => {
+            if (state.pendant.asking) {
+                setSmartState({
+                    pendant: {
+                        ...state.pendant,
+                        asking: false,
+                        notice: { kind: 'error', text: 'La placa no respondió. Probá de nuevo.' },
+                    },
+                });
+            }
+        }, 12000);
+    },
+    pendantCancel() {
+        controller.command('fluidnc:pendantCancel');
+    },
+    /** La ventana de 60 s se cerro sin que se vinculara ningun pendant. */
+    pendantExpired() {
+        setSmartState({
+            pendant: {
+                ...state.pendant,
+                until: 0,
+                notice: {
+                    kind: 'info',
+                    text: 'Pasó el minuto y no se vinculó ningún pendant. Si no lo llegaste a tocar en el pendant, probá de nuevo.',
+                },
+            },
+        });
+    },
+    pendantList() {
+        controller.command('fluidnc:pendantList');
     },
     wifiScan() {
         setSmartState({ wifiScanning: true, wifiError: null });

@@ -86,6 +86,7 @@ import useKeybinding from '../../lib/useKeybinding';
 import { CommandKeys } from 'app/lib/definitions/shortcuts';
 import { Actions, State } from './definitions';
 import posthog from 'posthog-js';
+import { temaNuevo } from './cncuyoGrilla';
 
 interface Views {
     type: 'isometric' | 'top' | 'front' | 'right' | 'left' | 'default';
@@ -905,7 +906,8 @@ class Visualizer extends Component {
                 },
             },
             cameraMode: this.config.get('cameraMode', CAMERA_MODE_PAN),
-            cameraPosition: '3D', // 'Top', '3D', 'Front', 'Left', 'Right'
+            // Interfaz nueva: arranca desde arriba (X horizontal, Y vertical)
+            cameraPosition: temaNuevo() ? 'Top' : '3D', // 'Top', '3D', 'Front', 'Left', 'Right'
             isAgitated: false, // Defaults to false
             currentTheme: getVisualizerTheme(),
             currentTab: 0,

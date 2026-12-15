@@ -32,7 +32,7 @@ import {
     ROTARY_MODE_FIRMWARE_SETTINGS,
     DEFAULT_FIRMWARE_SETTINGS,
     LIGHTWEIGHT_OPTIONS,
-    GRBLHAL,
+    GRBL,
     OUTLINE_MODE_DETAILED,
 } from '../../constants';
 
@@ -63,7 +63,8 @@ const defaultState: State = {
         jobsCancelled: 0,
         timeSpentRunning: 0,
         longestTimeRun: 0,
-        defaultFirmware: GRBLHAL,
+        // CNC Cuyo: placas Arduino (Grbl) o FluidNC; las dos se detectan solas al conectar
+        defaultFirmware: GRBL,
         outlineMode: OUTLINE_MODE_DETAILED,
         outlineSpeed: 0,
         revertWorkspace: false,

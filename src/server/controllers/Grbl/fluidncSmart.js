@@ -38,6 +38,29 @@ export const errorText = (line = '') => {
     return ERRORS[Number(match[1])] || `La placa respondió ${line.trim()}.`;
 };
 
+/** MACs de los pendants guardados, de la respuesta de $ESPNow/List. */
+export const parsePendantList = (lines = []) => {
+    const macs = [];
+    lines.forEach((line) => {
+        const match = String(line).match(/ESP-NOW:\s*\d+:\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})/i);
+        if (match) {
+            macs.push(match[1].toLowerCase());
+        }
+    });
+    return macs;
+};
+
+/** Por que no se pudo abrir la vinculacion del pendant, en castellano. */
+export const pendantPairError = (error = '', text = '') => {
+    if (/pairing is not available/i.test(text)) {
+        return 'La placa no pudo prender la radio para vincular. Reiniciala y probá de nuevo.';
+    }
+    if (error === errorText('error:3') || /error:\s*(3|20)\b/i.test(error)) {
+        return 'Esta placa no tiene vinculación de pendant: necesita FluidNC 4.1 o más nuevo, versión Wi-Fi.';
+    }
+    return error;
+};
+
 /**
  * Deshace el formato de linea de FluidNC: las lineas que empiezan con "[" llevan
  * un "]" agregado al final, y algunas versiones envuelven el JSON en "[JSON:...]".
@@ -341,6 +364,9 @@ export class FluidNCSmart {
                 this.emitInfoSoon();
             }
         }
+        if (/ESP-NOW:/i.test(line)) {
+            this.onPendantLine(line);
+        }
         if (this.capture) {
             this.collect(line);
         }
@@ -365,6 +391,9 @@ export class FluidNCSmart {
             return;
         }
         if (/^error:/i.test(text)) {
+            if (this.host) {
+                this.host.smartConsumedError = this.capture.quiet ? 'quiet' : 'loud';
+            }
             this.capture.finish(errorText(text));
             return;
         }
@@ -572,6 +601,59 @@ export class FluidNCSmart {
                 this.refreshInfo();
             }
         }, 30000);
+    }
+
+    // --- Pendant inalambrico (ESP-NOW) ------------------------------------------
+
+    /**
+     * Abre la ventana de vinculacion de la placa ($ESPNow/Pair, forma corta $EP):
+     * durante 60 segundos acepta un pendant nuevo que este buscando maquina.
+     */
+    async pendantPair() {
+        const event = 'fluidnc:pendant';
+        if (!this.ensureIdle(event)) {
+            return;
+        }
+        const { lines, error } = await this.query('$ESPNow/Pair', { timeout: 8000 });
+        const text = lines.join('\n');
+        if (error) {
+            this.host?.emit(event, { error: pendantPairError(error, text) });
+            return;
+        }
+        const seconds = Number((text.match(/pairing enabled for (\d+)/i) || [])[1]) || 60;
+        this.host?.emit(event, { pairing: true, seconds });
+    }
+
+    async pendantCancel() {
+        const { error } = await this.query('$ESPNow/Cancel', { timeout: 5000 });
+        this.host?.emit('fluidnc:pendant', { pairing: false, cancelled: !error, error: error || undefined });
+    }
+
+    /** Pendants que la placa tiene guardados ($ESPNow/List). */
+    async pendantList() {
+        if (!this.host || !this.host.isOpen() || !this.host.isIdle()) {
+            return;
+        }
+        const { lines, error } = await this.query('$ESPNow/List', { timeout: 5000, quiet: true });
+        // Sin ESP-NOW (placa sin Wi-Fi o FluidNC viejo) no se muestra nada
+        this.host?.emit('fluidnc:pendant', { list: error ? null : parsePendantList(lines) });
+    }
+
+    /** Avisos que la placa manda sola mientras la ventana de vinculacion esta abierta. */
+    onPendantLine(line) {
+        const text = String(line);
+        const paired = text.match(/ESP-NOW: paired peripheral ([0-9a-f:]{17})/i);
+        if (paired) {
+            this.host?.emit('fluidnc:pendant', { pairing: false, paired: paired[1] });
+            setTimeout(() => this.pendantList(), 500);
+            return;
+        }
+        const connected = text.match(/ESP-NOW: peripheral (connected|disconnected) ([0-9a-f:]{17})/i);
+        if (connected) {
+            this.host?.emit('fluidnc:pendant', {
+                link: { mac: connected[2], connected: /^connected$/i.test(connected[1]) },
+            });
+        }
     }
 
     /** Lee la configuracion y avisa si la fresadora tiene esperas de mas de medio segundo. */

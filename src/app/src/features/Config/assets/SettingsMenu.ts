@@ -31,6 +31,7 @@ import { XJogWizard } from "app/features/Config/components/wizards/XJogWizard.ts
 import { YJogWizard } from "app/features/Config/components/wizards/YJogWizard.tsx";
 import { ZJogWizard } from "app/features/Config/components/wizards/ZJogWizard.tsx";
 import {
+	FLUIDNC,
 	GRBL,
 	GRBLHAL,
 	IMPERIAL_UNITS,
@@ -186,7 +187,7 @@ export const SettingsMenu: SettingsMenuSection[] = [
 						key: "workspace.defaultFirmware",
 						description:
 							"The firmware CNCuyo Control will resort to using if automatic detection fails.",
-						options: [GRBL, GRBLHAL],
+						options: [GRBL, FLUIDNC, GRBLHAL],
 					},
 					{
 						label: "Baud rate",
