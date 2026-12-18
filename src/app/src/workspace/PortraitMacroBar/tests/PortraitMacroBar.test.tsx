@@ -8,8 +8,9 @@ describe('Portrait macro bar setting', () => {
         const path = require('path');
         const settingsPath = path.resolve(__dirname, '../../../features/Config/assets/SettingsMenu.ts');
         const content = fs.readFileSync(settingsPath, 'utf8');
-        expect(content).toContain("key: 'workspace.portraitMacroBar'");
-        expect(content).toContain('type: \'boolean\'');
+        // SettingsMenu.ts usa comillas dobles desde que se formateo con Biome
+        expect(content).toMatch(/key: ["']workspace\.portraitMacroBar["']/);
+        expect(content).toMatch(/type: ["']boolean["']/);
         expect(content).toContain('portrait');
     });
 });

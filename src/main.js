@@ -42,6 +42,7 @@ import log from 'electron-log';
 import path from 'path';
 import fs from 'fs';
 import { execFile } from 'child_process';
+import * as pcWifi from './electron-app/pcWifi';
 import WinReg from 'winreg';
 import WindowManager from './electron-app/WindowManager';
 import launchServer from './server-cli';
@@ -604,6 +605,12 @@ const main = () => {
                 await shell.openExternal(`http://${ip}/`);
                 return true;
             });
+
+            // Smart: la PC se pasa a la red propia de la placa (CNC-Cuyo-XXXX) y vuelve
+            // a la suya. Solo Windows (netsh); en otros sistemas avisa que no se puede.
+            ipcMain.handle('cncuyo:pc-wifi', async (channel, action, payload) =>
+                pcWifi.handle(String(action || ''), payload && typeof payload === 'object' ? payload : {}),
+            );
 
             // Abre el texto de la licencia del driver (Silicon Labs pide mostrarla)
             ipcMain.handle('drivers:license', async (channel, driverId) => {

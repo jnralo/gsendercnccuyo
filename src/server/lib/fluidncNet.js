@@ -88,7 +88,7 @@ export const resolveLocalName = (name, timeoutMs = 2000) =>
 /**
  * Busca placas FluidNC en las redes locales de la PC.
  * 1) Las IPs conocidas (por ejemplo la que dio la placa por USB), con más paciencia.
- * 2) El nombre fluidnc.local (y los nombres conocidos) por mDNS: sirve aunque la placa
+ * 2) Los nombres cnccuyo.local (firmware CNC Cuyo) y fluidnc.local (y los conocidos) por mDNS: sirve aunque la placa
  *    esté en otra parte de la red de la casa (repetidores, mesh).
  * 3) Todas las direcciones de las redes de la PC.
  * @param {string[]} extraIps IPs conocidas que se prueban primero.
@@ -106,7 +106,7 @@ export const scanFluidNC = async (
     };
 
     const known = [...new Set(extraIps.filter(Boolean))];
-    const names = [...new Set(['fluidnc.local', ...extraNames.filter(Boolean).map((n) => (/\./.test(n) ? n : `${n}.local`))])];
+    const names = [...new Set(['cnccuyo.local', 'fluidnc.local', ...extraNames.filter(Boolean).map((n) => (/\./.test(n) ? n : `${n}.local`))])];
     const resolved = (await Promise.all(names.map((n) => resolveLocalName(n)))).filter(Boolean);
     const first = [...new Set([...known, ...resolved])];
     (await Promise.all(first.map((ip) => probeFluidNC(ip, knownTimeoutMs)))).forEach(add);
@@ -133,6 +133,64 @@ export const scanFluidNC = async (
     return [...found.values()].sort((a, b) =>
         a.ip.localeCompare(b.ip, undefined, { numeric: true }),
     );
+};
+
+/**
+ * Velocidad de descarga del servidor web de la placa, en KB/s. Baja un archivo
+ * grande que ya esta en la placa: la interfaz completa (paquete CNC Cuyo) o la
+ * pagina principal. Mismo criterio que "Medir velocidad" de la interfaz rapida.
+ */
+export const DOWNLOAD_PATHS = ['/flash/avanzada.html', '/'];
+
+const downloadOnce = (ip, path, timeoutMs) =>
+    new Promise((resolve) => {
+        const start = process.hrtime.bigint();
+        let bytes = 0;
+        const request = http.get(
+            {
+                host: ip,
+                port: 80,
+                path: `${path}${path.includes('?') ? '&' : '?'}t=${Date.now()}`,
+                timeout: timeoutMs,
+                headers: { 'Cache-Control': 'no-store', 'Accept-Encoding': 'gzip' },
+            },
+            (response) => {
+                if (response.statusCode !== 200) {
+                    response.resume();
+                    resolve(null);
+                    return;
+                }
+                response.on('data', (chunk) => {
+                    bytes += chunk.length;
+                });
+                response.on('end', () => {
+                    const seconds = Number(process.hrtime.bigint() - start) / 1e9;
+                    resolve({ bytes, seconds, path });
+                });
+                response.on('error', () => resolve(null));
+            },
+        );
+        request.on('timeout', () => {
+            request.destroy();
+            resolve(null);
+        });
+        request.on('error', () => resolve(null));
+    });
+
+export const httpDownloadSpeed = async (ip, timeoutMs = 20000) => {
+    for (const path of DOWNLOAD_PATHS) {
+        // eslint-disable-next-line no-await-in-loop
+        const result = await downloadOnce(ip, path, timeoutMs);
+        // Un archivo chico no sirve para medir (lo domina el tiempo de respuesta)
+        if (result && result.bytes >= 8 * 1024 && result.seconds > 0) {
+            return {
+                kbps: result.bytes / 1024 / result.seconds,
+                bytes: result.bytes,
+                seconds: result.seconds,
+            };
+        }
+    }
+    return null;
 };
 
 /**

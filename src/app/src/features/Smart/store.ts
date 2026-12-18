@@ -397,7 +397,7 @@ export function initSmartListeners() {
             found: true,
             name:
                 known.find((k) => k.ip === board.ip)?.name ||
-                (board.hostname && board.hostname !== 'fluidnc'
+                (board.hostname && !/^(fluidnc|cnccuyo)$/i.test(board.hostname)
                     ? board.hostname
                     : 'Placa FluidNC'),
         }));

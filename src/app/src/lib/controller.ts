@@ -125,6 +125,10 @@ export interface ControllerListeners {
     'fluidnc:sdFile': Array<Function>;
     'fluidnc:upload': Array<Function>;
     'fluidnc:pendant': Array<Function>;
+    'fluidnc:ownNetwork': Array<Function>;
+    'fluidnc:shopNetwork': Array<Function>;
+    'fluidnc:speed': Array<Function>;
+    'fluidnc:psModeFixed': Array<Function>;
     'fluidnc:scan': Array<Function>;
     'sdcard:files': Array<Function>;
     'sdcard:clear': Array<Function>;
@@ -254,6 +258,10 @@ class Controller {
         'fluidnc:sdFile': [],
         'fluidnc:upload': [],
         'fluidnc:pendant': [],
+        'fluidnc:ownNetwork': [],
+        'fluidnc:shopNetwork': [],
+        'fluidnc:speed': [],
+        'fluidnc:psModeFixed': [],
         'fluidnc:scan': [],
     };
 

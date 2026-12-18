@@ -8,6 +8,8 @@
 - **Navegación del visualizador más simple:** arranca en vista superior (X horizontal, Y vertical) y gira sin perder la horizontal de la mesa, al estilo de los programas de diseño 3D. Doble clic para volver a la vista superior.
 - **Vinculación del pendant inalámbrico desde el programa:** botón "Vincular pendant" en Smart que pone la placa en modo vinculación con cuenta regresiva y confirmación.
 - **Compatibilidad con FluidNC:** FluidNC se puede elegir como firmware y el programa lo identifica por su nombre al conectar.
+- **Conexión directa a la máquina:** botón "Conectar directo a la red de la máquina" en Smart. La placa arma su propia red y la PC se conecta sola, sin router; sirve con la placa nueva o cuando el Wi-Fi del taller anda lento. Un botón vuelve todo al Wi-Fi del taller.
+- **Medición de la conexión:** "Medir velocidad" muestra el tiempo de respuesta de la máquina y la velocidad de descarga, con historial para comparar la red propia, el Wi-Fi del taller y el cable USB.
 - **Aviso de actualización destacado:** la notificación de versión nueva pasa a un lugar principal de la barra superior.
 
 ## Mejoras

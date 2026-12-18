@@ -226,7 +226,8 @@ describe('buildConfigSettingsReport', () => {
         ).toBe('700 ms');
         const toolChanging = rows('Tool Changing');
         expect(
-            toolChanging.find((row) => row.label === 'gSender strategy')?.value,
+            // En CNCuyo Control la opcion se llama con el nombre del programa
+            toolChanging.find((row) => row.label === 'CNCuyo Control strategy')?.value,
         ).toBe('Code');
         expect(
             toolChanging.find((row) => row.label === 'Before tool change')

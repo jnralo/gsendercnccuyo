@@ -44,7 +44,8 @@ export function WifiSection({ compact }: { compact?: boolean }) {
     if (!isConnected) {
         return (
             <Notice>
-                Conectá la máquina por USB para ver y cambiar la red Wi-Fi de la
+                Conectá la máquina por USB o directo a su red propia (en
+                "Conexión inalámbrica") para ver y cambiar la red Wi-Fi de la
                 placa.
             </Notice>
         );
@@ -244,7 +245,7 @@ export function WifiSection({ compact }: { compact?: boolean }) {
                     )}
                     <span className="text-xs text-gray-500 dark:text-gray-400">
                         La placa se reinicia para usar la red nueva. Si la
-                        contraseña está mal, arma su propia red "FluidNC".
+                        contraseña está mal, arma su propia red ({info.mode === 'AP' && info.ssid ? `"${info.ssid}"` : 'CNC-Cuyo-…'}).
                     </span>
                     {isNetwork && (
                         <Notice tone="amber">

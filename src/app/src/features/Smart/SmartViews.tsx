@@ -81,11 +81,11 @@ export function SmartPage() {
             </div>
             <NotSmartNotice />
             <div className="grid min-h-0 flex-1 grid-cols-[1fr_1fr_1.6fr] gap-3 overflow-y-auto max-xl:grid-cols-2">
-                <div className="flex min-h-0 flex-col gap-3">
-                    <SmartCard title="Conexión inalámbrica" icon={<LuRadioTower />}>
+                <div className="flex flex-col gap-3">
+                    <SmartCard title="Conexión inalámbrica" icon={<LuRadioTower />} className="shrink-0">
                         <ConnectionSection />
                     </SmartCard>
-                    <SmartCard title="Pendant inalámbrico" icon={<MdSettingsRemote />}>
+                    <SmartCard title="Pendant inalámbrico" icon={<MdSettingsRemote />} className="shrink-0">
                         <PendantSection />
                     </SmartCard>
                 </div>

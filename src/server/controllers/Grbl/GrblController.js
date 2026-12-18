@@ -2496,6 +2496,18 @@ class GrblController {
 			"fluidnc:spindleDelayFix": () => {
 				this.smart?.fixSpindleDelay();
 			},
+			"fluidnc:ownNetwork": () => {
+				this.smart?.useOwnNetwork();
+			},
+			"fluidnc:shopNetwork": () => {
+				this.smart?.useShopNetwork();
+			},
+			"fluidnc:speedTest": () => {
+				this.smart?.speedTest();
+			},
+			"fluidnc:wifiPowerSaveOff": () => {
+				this.smart?.wifiPowerSaveOff();
+			},
 			"fluidnc:pendantPair": () => {
 				this.smart?.pendantPair();
 			},
@@ -2656,6 +2668,14 @@ class GrblController {
 
 	setTransferring(transferring) {
 		this.smartTransferring = transferring;
+	}
+
+	/** Manda un caracter de tiempo real (por ejemplo "?") sin salto de linea. */
+	writeRealtime(char) {
+		if (this.isClose() || this.smartTransferring) {
+			return;
+		}
+		this.connection.writeImmediate(char);
 	}
 
 	/** Manda una linea tal cual (sin filtros de comentarios) y la muestra en la consola. */

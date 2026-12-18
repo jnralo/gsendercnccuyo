@@ -7,7 +7,7 @@
  * para que sus respuestas no se mezclen.
  */
 import { xmodemSend } from '../../lib/xmodem';
-import { httpUploadSD } from '../../lib/fluidncNet';
+import { httpDownloadSpeed, httpUploadSD } from '../../lib/fluidncNet';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -307,6 +307,32 @@ export const parseWifiFailure = (lines = []) => {
     return { ssid, reason, lines: attempt.slice(0, 14) };
 };
 
+/** Valor de una consulta de ajuste de FluidNC ("$AP/SSID=CNC-Cuyo-AB12"). */
+export const parseSettingValue = (lines = [], name = '') => {
+    const key = String(name).replace(/^\$/, '').toLowerCase();
+    for (const raw of lines) {
+        const line = String(raw).replace(/\r$/, '').trim();
+        const match = line.match(/^\$?([^=\s]+)\s*=\s*(.*)$/);
+        if (match && match[1].toLowerCase() === key) {
+            return match[2].trim();
+        }
+    }
+    return '';
+};
+
+/** Mediana, minimo y maximo de una lista de tiempos (ms). */
+export const summarizeTimes = (times = []) => {
+    if (times.length === 0) {
+        return null;
+    }
+    const sorted = [...times].sort((a, b) => a - b);
+    return {
+        median: sorted[sorted.length >> 1],
+        min: sorted[0],
+        max: sorted[sorted.length - 1],
+    };
+};
+
 export class FluidNCSmart {
     host = null;
 
@@ -331,6 +357,12 @@ export class FluidNCSmart {
 
     infoTimer = null;
 
+    statusWaiter = null;
+
+    speedTesting = false;
+
+    lateStatus = 0;
+
     restartTimer = null;
 
     constructor(host) {
@@ -354,6 +386,15 @@ export class FluidNCSmart {
 
     /** Se llama con cada linea que llega de la placa, antes de procesarla. */
     onLine(line) {
+        // Medicion de velocidad: la respuesta de estado (<...>) cierra la espera
+        if (this.speedTesting && String(line).trim().startsWith('<') && this.lateStatus > 0) {
+            // Respuesta tardia de una consulta que ya se dio por perdida: no es de esta
+            this.lateStatus--;
+        } else if (this.statusWaiter && String(line).trim().startsWith('<')) {
+            const waiter = this.statusWaiter;
+            this.statusWaiter = null;
+            waiter();
+        }
         // Lo que devuelve una consulta interna (registro de arranque, configuracion)
         // es historia: no cambia el estado actual
         const data = this.capture?.quiet ? null : parseBoardLine(line);
@@ -601,6 +642,178 @@ export class FluidNCSmart {
                 this.refreshInfo();
             }
         }, 30000);
+    }
+
+    // --- Red propia de la placa (modo punto de acceso) ------------------------------
+
+    /** Lee un ajuste de la placa ($AP/SSID, $Sta/SSID...). */
+    async readSetting(name) {
+        const { lines, error } = await this.query(`$${name}`, { timeout: 5000, quiet: true });
+        return error ? '' : parseSettingValue(lines, name);
+    }
+
+    /**
+     * Pasa la placa a su red propia (CNC-Cuyo-XXXX) y la reinicia. La PC despues
+     * se conecta a esa red (lo hace la pantalla). Avisa el nombre, la IP y la red
+     * del taller guardada, para poder volver.
+     */
+    async useOwnNetwork() {
+        const event = 'fluidnc:ownNetwork';
+        if (!this.ensureIdle(event)) {
+            return;
+        }
+        this.setBusy(true);
+        try {
+            const ssid = (await this.readSetting('AP/SSID')) || this.info.ssid || 'CNC-Cuyo';
+            const ip = (await this.readSetting('AP/IP')) || '192.168.0.1';
+            const staSsid = await this.readSetting('Sta/SSID');
+            const { error } = await this.query('$WiFi/Mode=AP');
+            if (error) {
+                this.host?.emit(event, { error });
+                return;
+            }
+            this.host?.emit(event, { ssid, ip, staSsid, restarting: true });
+        } finally {
+            this.setBusy(false);
+        }
+        this.host?.writeLine('$Bye', '$Bye');
+    }
+
+    /** Vuelve la placa al Wi-Fi del taller (con su red propia si no puede entrar) y la reinicia. */
+    async useShopNetwork() {
+        const event = 'fluidnc:shopNetwork';
+        if (!this.ensureIdle(event)) {
+            return;
+        }
+        this.setBusy(true);
+        let staSsid = '';
+        try {
+            staSsid = await this.readSetting('Sta/SSID');
+            if (!staSsid) {
+                this.host?.emit(event, {
+                    error: 'La placa no tiene guardado ningún Wi-Fi del taller. Elegilo primero en "Wi-Fi de la placa".',
+                });
+                return;
+            }
+            const { error } = await this.query('$WiFi/Mode=STA>AP');
+            if (error) {
+                this.host?.emit(event, { error });
+                return;
+            }
+            this.host?.emit(event, { staSsid, restarting: true });
+        } finally {
+            this.setBusy(false);
+        }
+        this.host?.writeLine('$Bye', '$Bye');
+    }
+
+    /** Apaga el ahorro de energia del Wi-Fi de la placa (responde mas rapido) y la reinicia. */
+    async wifiPowerSaveOff() {
+        const event = 'fluidnc:speed';
+        if (!this.ensureIdle(event, { state: 'done' })) {
+            return;
+        }
+        const { error } = await this.query('$WiFi/PsMode=None');
+        if (error) {
+            this.host?.emit(event, { state: 'done', error });
+            return;
+        }
+        this.host?.emit('fluidnc:psModeFixed', {});
+        this.host?.writeLine('$Bye', '$Bye');
+    }
+
+    // --- Medir la velocidad de la conexion ----------------------------------------
+
+    /** Tiempo de ida y vuelta de una consulta de estado (?), en ms. */
+    pingOnce(timeoutMs = 2000) {
+        return new Promise((resolve) => {
+            if (!this.host || !this.host.isOpen()) {
+                resolve(null);
+                return;
+            }
+            const start = process.hrtime.bigint();
+            const timer = setTimeout(() => {
+                this.statusWaiter = null;
+                this.lateStatus++;
+                resolve(null);
+            }, timeoutMs);
+            this.statusWaiter = () => {
+                clearTimeout(timer);
+                resolve(Number(process.hrtime.bigint() - start) / 1e6);
+            };
+            this.host.writeRealtime('?');
+        });
+    }
+
+    /**
+     * Mide el tiempo de respuesta (12 consultas de estado, como la interfaz web de la
+     * placa) y, si la placa esta en una red, la velocidad de descarga de su servidor web.
+     */
+    async speedTest() {
+        const event = 'fluidnc:speed';
+        if (!this.ensureIdle(event)) {
+            return;
+        }
+        const via = this.host.isNetwork() ? 'wifi' : 'usb';
+        const ip = via === 'wifi' ? this.host.getAddress() : this.info.connected && this.info.ip;
+        const base = { via, ip: ip || '', mode: this.info.mode || '', ssid: this.info.ssid || '' };
+        this.host.emit(event, { ...base, state: 'latency' });
+
+        const times = [];
+        let lost = 0;
+        await this.run(async () => {
+            await this.waitFeederIdle();
+            this.host?.setQueriesPaused(true);
+            this.speedTesting = true;
+            this.lateStatus = 0;
+            try {
+                // Que llegue la respuesta de la ultima consulta automatica
+                await sleep(400);
+                let lostInARow = 0;
+                for (let i = 0; i < 12; i++) {
+                    // eslint-disable-next-line no-await-in-loop
+                    const ms = await this.pingOnce();
+                    if (ms === null) {
+                        lost++;
+                        lostInARow++;
+                        // No contesta: no tiene sentido esperar 12 veces
+                        if (lostInARow >= 3) {
+                            break;
+                        }
+                    } else {
+                        lostInARow = 0;
+                        times.push(ms);
+                    }
+                    // eslint-disable-next-line no-await-in-loop
+                    await sleep(80);
+                }
+            } finally {
+                this.statusWaiter = null;
+                this.speedTesting = false;
+                this.lateStatus = 0;
+                this.host?.setQueriesPaused(false);
+            }
+        });
+        const latency = summarizeTimes(times);
+        if (!latency) {
+            this.host?.emit(event, { ...base, state: 'done', error: 'La placa no respondió a las consultas.' });
+            return;
+        }
+        latency.lost = lost;
+
+        // Ahorro de energia del Wi-Fi de la placa: con "Min" o "Max" responde mucho mas lento
+        let psMode = '';
+        if (via === 'wifi' || this.info.mode) {
+            psMode = await this.readSetting('WiFi/PsMode');
+        }
+        latency.psMode = psMode;
+
+        let download = null;
+        if (ip) {
+            this.host?.emit(event, { ...base, state: 'download', latency });
+            download = await httpDownloadSpeed(ip);
+        }
+        this.host?.emit(event, { ...base, state: 'done', latency, download });
     }
 
     // --- Pendant inalambrico (ESP-NOW) ------------------------------------------

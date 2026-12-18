@@ -7,6 +7,7 @@ import { useWorkspaceState } from 'app/hooks/useWorkspaceState';
 import { useMachineConnection } from './hooks';
 import { FoundBoard, getKnownBoards, forgetBoard, smartActions, useSmartState } from './store';
 import { Chip, Notice, SmartButton, Spinner } from './ui';
+import { DirectSection, SpeedSection } from './DirectSection';
 
 const IP = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
@@ -77,9 +78,14 @@ export function ConnectionSection({ compact }: { compact?: boolean }) {
                 </Notice>
             )}
 
+            <div className="flex flex-col gap-2 rounded-lg border border-[#FFD3B0] bg-[#FFF8F2] p-2.5 dark:border-[#4a2c12] dark:bg-[#22160c]">
+                <span className="text-sm font-bold">Red propia de la máquina</span>
+                <DirectSection compact={compact} />
+            </div>
+
             <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600 dark:text-gray-300">
-                    Máquinas en la red:
+                    Máquinas en tu Wi-Fi:
                 </span>
                 <SmartButton
                     small
@@ -175,6 +181,7 @@ export function ConnectionSection({ compact }: { compact?: boolean }) {
                     Conectar por IP
                 </SmartButton>
             </form>
+            <SpeedSection />
             {!compact && (
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                     La PC y la máquina tienen que estar en la misma red Wi-Fi.
